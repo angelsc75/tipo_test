@@ -8,3 +8,6 @@ openai
 anthropic
 passlib[bcrypt]
 pydantic[email]
+streamlit
+requests
+bcrypt==4.0.1
