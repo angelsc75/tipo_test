@@ -134,10 +134,28 @@ def generar_preguntas(
             detail="El tema no tiene conceptos clave. Genera los conceptos primero."
         )
     
+    # Obtener preguntas de ejemplo para este tema
+    ejemplos_db = db.query(Pregunta).filter(
+        Pregunta.tema_id == tema_id,
+        Pregunta.activa == True
+    ).all()
+    
+    # Filtrar solo las que son ejemplos reales
+    ejemplos_reales = []
+    for ej in ejemplos_db:
+        if ej.contenido.get("es_ejemplo"):
+            ejemplos_reales.append({
+                "enunciado": ej.contenido.get("enunciado"),
+                "opciones": ej.contenido.get("opciones")
+            })
+    
+    print(f"Usando {len(ejemplos_reales)} ejemplos reales para el tema {tema_id}")
+    
     # Generar preguntas
     preguntas_generadas = llm_service.generar_preguntas(
         titulo_tema=tema.titulo,
         conceptos=tema.conceptos_clave,
+        ejemplos_reales=ejemplos_reales if ejemplos_reales else None,
         num_preguntas=num_preguntas,
         num_opciones=num_opciones
     )
@@ -157,6 +175,7 @@ def generar_preguntas(
     
     return {
         "tema_id": tema_id,
+        "ejemplos_usados": len(ejemplos_reales),
         "preguntas_generadas": len(preguntas_creadas),
         "preguntas": preguntas_creadas
     }
