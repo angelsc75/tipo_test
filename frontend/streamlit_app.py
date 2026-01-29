@@ -1,5 +1,6 @@
 import streamlit as st
 import requests
+from datetime import datetime
 
 # Configuración
 API_URL = "http://localhost:8000"
@@ -16,6 +17,16 @@ if "usuario" not in st.session_state:
     st.session_state.usuario = None
 if "pagina" not in st.session_state:
     st.session_state.pagina = "inicio"
+if "sesion_test" not in st.session_state:
+    st.session_state.sesion_test = None
+if "preguntas" not in st.session_state:
+    st.session_state.preguntas = []
+if "pregunta_actual" not in st.session_state:
+    st.session_state.pregunta_actual = 0
+if "respuestas" not in st.session_state:
+    st.session_state.respuestas = {}
+if "tiempo_inicio" not in st.session_state:
+    st.session_state.tiempo_inicio = None
 
 
 def cambiar_pagina(pagina: str):
@@ -25,6 +36,18 @@ def cambiar_pagina(pagina: str):
 def cerrar_sesion():
     st.session_state.usuario = None
     st.session_state.pagina = "inicio"
+    st.session_state.sesion_test = None
+    st.session_state.preguntas = []
+    st.session_state.pregunta_actual = 0
+    st.session_state.respuestas = {}
+
+
+def resetear_test():
+    st.session_state.sesion_test = None
+    st.session_state.preguntas = []
+    st.session_state.pregunta_actual = 0
+    st.session_state.respuestas = {}
+    st.session_state.tiempo_inicio = None
 
 
 # --- Páginas ---
@@ -38,10 +61,12 @@ def pagina_inicio():
     with col1:
         if st.button("Iniciar sesión", use_container_width=True):
             cambiar_pagina("login")
+            st.rerun()
     
     with col2:
         if st.button("Registrarse", use_container_width=True):
             cambiar_pagina("registro")
+            st.rerun()
 
 
 def pagina_login():
@@ -131,27 +156,384 @@ def pagina_menu():
 
 def pagina_seleccionar_test():
     st.title("Seleccionar test")
-    st.write("Próximamente: selección de bloque y tema")
     
-    if st.button("Volver al menú"):
+    # Obtener bloques
+    response = requests.get(f"{API_URL}/tests/bloques")
+    
+    if response.status_code != 200:
+        st.error("Error al cargar los bloques")
+        return
+    
+    bloques = response.json()
+    
+    if not bloques:
+        st.warning("No hay bloques disponibles")
+        if st.button("Volver al menú"):
+            cambiar_pagina("menu")
+            st.rerun()
+        return
+    
+    # Seleccionar bloque
+    bloque_opciones = {f"Bloque {b['numero']}: {b['nombre']}": b['id'] for b in bloques}
+    bloque_seleccionado = st.selectbox("Selecciona un bloque", list(bloque_opciones.keys()))
+    bloque_id = bloque_opciones[bloque_seleccionado]
+    
+    # Obtener temas del bloque
+    response = requests.get(f"{API_URL}/tests/bloques/{bloque_id}/temas")
+    
+    if response.status_code != 200:
+        st.error("Error al cargar los temas")
+        return
+    
+    temas = response.json()
+    
+    # Tipo de test
+    tipo_test = st.radio(
+        "Tipo de test",
+        ["Test de un tema", "Test del bloque completo"],
+        horizontal=True
+    )
+    
+    tema_id = None
+    if tipo_test == "Test de un tema":
+        tema_opciones = {f"Tema {t['numero']}: {t['titulo'][:60]}...": t['id'] for t in temas}
+        tema_seleccionado = st.selectbox("Selecciona un tema", list(tema_opciones.keys()))
+        tema_id = tema_opciones[tema_seleccionado]
+    
+    # Configuración
+    st.subheader("Configuración")
+    num_preguntas = st.slider("Número de preguntas", min_value=5, max_value=30, value=10)
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        if st.button("Comenzar test", use_container_width=True, type="primary"):
+            # Iniciar test
+            payload = {
+                "config": {
+                    "num_preguntas": num_preguntas,
+                    "num_opciones": 4
+                }
+            }
+            
+            if tipo_test == "Test de un tema":
+                payload["tema_id"] = tema_id
+            else:
+                payload["bloque_id"] = bloque_id
+            
+            response = requests.post(
+                f"{API_URL}/tests/iniciar",
+                params={"usuario_id": st.session_state.usuario['id']},
+                json=payload
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                st.session_state.sesion_test = data['sesion_id']
+                st.session_state.preguntas = data['preguntas']
+                st.session_state.pregunta_actual = 0
+                st.session_state.respuestas = {}
+                st.session_state.tiempo_inicio = datetime.now()
+                cambiar_pagina("hacer_test")
+                st.rerun()
+            else:
+                # Mejor manejo de errores
+                try:
+                    error_detail = response.json().get('detail', 'Error desconocido')
+                except:
+                    error_detail = f"Error {response.status_code}: {response.text}"
+                st.error(f"Error al iniciar el test: {error_detail}")
+    
+    with col2:
+        if st.button("Volver al menú", use_container_width=True):
+            cambiar_pagina("menu")
+            st.rerun()
+
+
+def pagina_hacer_test():
+    if not st.session_state.preguntas:
+        st.error("No hay preguntas cargadas")
         cambiar_pagina("menu")
+        st.rerun()
+        return
+    
+    total_preguntas = len(st.session_state.preguntas)
+    idx = st.session_state.pregunta_actual
+    
+    # Progreso
+    st.progress((idx + 1) / total_preguntas)
+    st.write(f"Pregunta {idx + 1} de {total_preguntas}")
+    
+    # Pregunta actual
+    pregunta = st.session_state.preguntas[idx]
+    
+    st.subheader(pregunta['enunciado'])
+    
+    # Opciones
+    opciones = pregunta['opciones']
+    opciones_texto = [op['texto'] for op in opciones]
+    
+    # Recuperar respuesta previa si existe
+    respuesta_previa = st.session_state.respuestas.get(pregunta['id'])
+    index_previo = respuesta_previa if respuesta_previa is not None else None
+    
+    respuesta = st.radio(
+        "Selecciona una respuesta:",
+        range(len(opciones_texto)),
+        format_func=lambda x: f"{chr(97+x)}) {opciones_texto[x]}",
+        index=index_previo,
+        key=f"pregunta_{pregunta['id']}"
+    )
+    
+    # Guardar respuesta
+    if respuesta is not None:
+        st.session_state.respuestas[pregunta['id']] = respuesta
+    
+    # Navegación
+    col1, col2, col3 = st.columns([1, 1, 1])
+    
+    with col1:
+        if idx > 0:
+            if st.button("← Anterior", use_container_width=True):
+                st.session_state.pregunta_actual -= 1
+                st.rerun()
+    
+    with col2:
+        # Mostrar cuántas respondidas
+        respondidas = len(st.session_state.respuestas)
+        st.write(f"Respondidas: {respondidas}/{total_preguntas}")
+    
+    with col3:
+        if idx < total_preguntas - 1:
+            if st.button("Siguiente →", use_container_width=True):
+                st.session_state.pregunta_actual += 1
+                st.rerun()
+        else:
+            if st.button("Finalizar ✓", use_container_width=True, type="primary"):
+                if len(st.session_state.respuestas) < total_preguntas:
+                    st.warning(f"Tienes {total_preguntas - len(st.session_state.respuestas)} preguntas sin responder")
+                else:
+                    cambiar_pagina("confirmar_finalizar")
+                    st.rerun()
+    
+    # Botón para finalizar en cualquier momento
+    st.divider()
+    if st.button("Finalizar test ahora", use_container_width=True):
+        cambiar_pagina("confirmar_finalizar")
         st.rerun()
 
 
-def pagina_progreso():
-    st.title("Mi progreso")
-    st.write("Próximamente: estadísticas de rendimiento")
+def pagina_confirmar_finalizar():
+    st.title("¿Finalizar test?")
     
-    if st.button("Volver al menú"):
+    total = len(st.session_state.preguntas)
+    respondidas = len(st.session_state.respuestas)
+    
+    if respondidas < total:
+        st.warning(f"⚠️ Has respondido {respondidas} de {total} preguntas. Las no respondidas se contarán como incorrectas.")
+    else:
+        st.success(f"✓ Has respondido todas las preguntas ({total})")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        if st.button("Confirmar y ver resultados", use_container_width=True, type="primary"):
+            # Enviar respuestas
+            for pregunta_id, opcion in st.session_state.respuestas.items():
+                tiempo = None
+                if st.session_state.tiempo_inicio:
+                    tiempo = (datetime.now() - st.session_state.tiempo_inicio).total_seconds() / len(st.session_state.preguntas)
+                
+                requests.post(
+                    f"{API_URL}/tests/responder",
+                    params={
+                        "sesion_id": st.session_state.sesion_test,
+                        "usuario_id": st.session_state.usuario['id']
+                    },
+                    json={
+                        "pregunta_id": pregunta_id,
+                        "opcion_elegida": opcion,
+                        "tiempo_respuesta": tiempo
+                    }
+                )
+            
+            # Finalizar test
+            response = requests.post(
+                f"{API_URL}/tests/finalizar",
+                params={"sesion_id": st.session_state.sesion_test}
+            )
+            
+            if response.status_code == 200:
+                st.session_state.resultado = response.json()
+                cambiar_pagina("resultados")
+                st.rerun()
+            else:
+                st.error("Error al finalizar el test")
+    
+    with col2:
+        if st.button("Volver al test", use_container_width=True):
+            cambiar_pagina("hacer_test")
+            st.rerun()
+
+
+def pagina_resultados():
+    st.title("📊 Resultados")
+    
+    resultado = st.session_state.get('resultado', {})
+    
+    puntuacion = resultado.get('puntuacion', 0)
+    correctas = resultado.get('correctas', 0)
+    total = resultado.get('total_preguntas', 0)
+    
+    # Mostrar puntuación con color
+    if puntuacion >= 70:
+        st.success(f"## 🎉 ¡Muy bien! {puntuacion:.1f}%")
+    elif puntuacion >= 50:
+        st.warning(f"## 📈 Vas por buen camino: {puntuacion:.1f}%")
+    else:
+        st.error(f"## 💪 Sigue practicando: {puntuacion:.1f}%")
+    
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        st.metric("Correctas", correctas)
+    
+    with col2:
+        st.metric("Total", total)
+    
+    with col3:
+        st.metric("Tiempo", f"{resultado.get('tiempo_total', 0):.0f}s")
+    
+    # Obtener feedback
+    st.divider()
+    if st.button("Ver feedback personalizado"):
+        response = requests.post(
+            f"{API_URL}/tests/feedback",
+            params={"sesion_id": st.session_state.sesion_test}
+        )
+        if response.status_code == 200:
+            feedback = response.json().get('feedback', '')
+            st.info(feedback)
+        else:
+            st.write("No se pudo generar el feedback")
+    
+    st.divider()
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        if st.button("Hacer otro test", use_container_width=True, type="primary"):
+            resetear_test()
+            cambiar_pagina("seleccionar_test")
+            st.rerun()
+    
+    with col2:
+        if st.button("Volver al menú", use_container_width=True):
+            resetear_test()
+            cambiar_pagina("menu")
+            st.rerun()
+
+
+def pagina_progreso():
+    st.title("📊 Mi progreso")
+    
+    usuario_id = st.session_state.usuario['id']
+    
+    # Estadísticas generales
+    response = requests.get(f"{API_URL}/users/{usuario_id}/estadisticas")
+    
+    if response.status_code == 200:
+        stats = response.json()
+        
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            st.metric("Tests completados", stats.get('total_tests', 0))
+        
+        with col2:
+            st.metric("Preguntas respondidas", stats.get('total_respuestas', 0))
+        
+        with col3:
+            st.metric("% Acierto global", f"{stats.get('porcentaje_acierto', 0):.1f}%")
+    
+    # Estadísticas por tema
+    st.subheader("Rendimiento por tema")
+    
+    response = requests.get(
+        f"{API_URL}/tests/estadisticas/{usuario_id}"
+    )
+    
+    if response.status_code == 200:
+        estadisticas = response.json()
+        
+        if estadisticas:
+            for tema in estadisticas:
+                col1, col2 = st.columns([3, 1])
+                with col1:
+                    st.write(f"**Tema {tema['numero']}:** {tema['titulo'][:50]}...")
+                with col2:
+                    porcentaje = tema.get('porcentaje', 0)
+                    if tema.get('total_respuestas', 0) > 0:
+                        if porcentaje >= 70:
+                            st.write(f"✅ {porcentaje:.0f}%")
+                        elif porcentaje >= 50:
+                            st.write(f"📈 {porcentaje:.0f}%")
+                        else:
+                            st.write(f"📚 {porcentaje:.0f}%")
+                    else:
+                        st.write("Sin datos")
+        else:
+            st.info("Aún no has realizado ningún test")
+    
+    st.divider()
+    
+    if st.button("Volver al menú", use_container_width=True):
         cambiar_pagina("menu")
         st.rerun()
 
 
 def pagina_historial():
-    st.title("Historial de tests")
-    st.write("Próximamente: lista de tests realizados")
+    st.title("📜 Historial de tests")
     
-    if st.button("Volver al menú"):
+    usuario_id = st.session_state.usuario['id']
+    
+    response = requests.get(
+        f"{API_URL}/tests/historial/{usuario_id}",
+        params={"limite": 20}
+    )
+    
+    if response.status_code == 200:
+        historial = response.json()
+        
+        if historial:
+            for test in historial:
+                fecha = test.get('fecha', '')[:10]
+                nombre = test.get('nombre', 'Test')
+                puntuacion = test.get('puntuacion', 0)
+                
+                col1, col2, col3 = st.columns([2, 2, 1])
+                
+                with col1:
+                    st.write(f"📅 {fecha}")
+                
+                with col2:
+                    st.write(nombre[:40])
+                
+                with col3:
+                    if puntuacion >= 70:
+                        st.write(f"✅ {puntuacion:.0f}%")
+                    elif puntuacion >= 50:
+                        st.write(f"📈 {puntuacion:.0f}%")
+                    else:
+                        st.write(f"📚 {puntuacion:.0f}%")
+                
+                st.divider()
+        else:
+            st.info("Aún no has realizado ningún test")
+    else:
+        st.error("Error al cargar el historial")
+    
+    if st.button("Volver al menú", use_container_width=True):
         cambiar_pagina("menu")
         st.rerun()
 
@@ -165,6 +547,9 @@ def main():
         "registro": pagina_registro,
         "menu": pagina_menu,
         "seleccionar_test": pagina_seleccionar_test,
+        "hacer_test": pagina_hacer_test,
+        "confirmar_finalizar": pagina_confirmar_finalizar,
+        "resultados": pagina_resultados,
         "progreso": pagina_progreso,
         "historial": pagina_historial
     }
