@@ -70,18 +70,20 @@ def iniciar_test(
             detail="Debes especificar tema_id o bloque_id"
         )
     
-    # Obtener preguntas
+    # Obtener preguntas pasando usuario_id para evitar repeticiones
     if sesion_data.tema_id:
         preguntas = test_service.obtener_preguntas_tema(
             db,
             sesion_data.tema_id,
-            sesion_data.config.num_preguntas
+            sesion_data.config.num_preguntas,
+            usuario_id=usuario_id
         )
     else:
         preguntas = test_service.obtener_preguntas_bloque(
             db,
             sesion_data.bloque_id,
-            sesion_data.config.num_preguntas
+            sesion_data.config.num_preguntas,
+            usuario_id=usuario_id
         )
     
     if not preguntas:
