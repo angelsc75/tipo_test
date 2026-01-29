@@ -23,11 +23,14 @@ class Respuesta(Base):
     sesion = relationship("SesionTest", back_populates="respuestas")
 
 
+  
 class SesionTest(Base):
     __tablename__ = "sesiones_test"
 
     id = Column(Integer, primary_key=True, index=True)
     usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+    temario_id = Column(Integer, ForeignKey("temarios.id"), nullable=True)
+    bloque_id = Column(Integer, ForeignKey("bloques.id"), nullable=True)
     tema_id = Column(Integer, ForeignKey("temas.id"), nullable=True)
     config = Column(JSONB)
     puntuacion = Column(Float)
