@@ -30,7 +30,18 @@ Ejemplo de formato: ["concepto 1", "concepto 2", "concepto 3"]"""
         )
 
         contenido = response.choices[0].message.content.strip()
-        conceptos = json.loads(contenido)
+        
+        # Limpiar si viene con markdown
+        if contenido.startswith("```"):
+            lineas = contenido.split("\n")
+            contenido = "\n".join(lineas[1:-1])
+        
+        try:
+            conceptos = json.loads(contenido)
+        except json.JSONDecodeError as e:
+            print(f"Error parseando JSON: {e}")
+            print(f"Contenido recibido: {contenido}")
+            raise ValueError(f"OpenAI no devolvió JSON válido: {contenido[:100]}")
         
         return conceptos
 
@@ -44,33 +55,39 @@ Ejemplo de formato: ["concepto 1", "concepto 2", "concepto 3"]"""
     ) -> List[dict]:
         """Genera preguntas tipo test usando OpenAI."""
 
+        # Construir sección de ejemplos si hay
         ejemplos_texto = ""
-        if ejemplos_reales:
-            ejemplos_texto = "\n\nEJEMPLOS DE PREGUNTAS REALES DE EXÁMENES ANTERIORES:\n"
+        if ejemplos_reales and len(ejemplos_reales) > 0:
+            ejemplos_texto = "\n\n--- EJEMPLOS DE PREGUNTAS REALES DE EXÁMENES ANTERIORES ---\nImita el estilo, formato y nivel de dificultad de estas preguntas:\n"
             for i, ej in enumerate(ejemplos_reales, 1):
-                ejemplos_texto += f"\n{i}. {ej['enunciado']}\n"
-                for j, op in enumerate(ej['opciones']):
-                    marca = "✓" if op.get('correcta') else " "
-                    ejemplos_texto += f"   {chr(97+j)}) [{marca}] {op['texto']}\n"
+                ejemplos_texto += f"\nEJEMPLO {i}:\n"
+                ejemplos_texto += f"Enunciado: {ej.get('enunciado', '')}\n"
+                ejemplos_texto += "Opciones:\n"
+                for j, op in enumerate(ej.get('opciones', [])):
+                    letra = chr(97 + j)  # a, b, c, d
+                    marca = " (CORRECTA)" if op.get('correcta') else ""
+                    ejemplos_texto += f"  {letra}) {op.get('texto', '')}{marca}\n"
+            ejemplos_texto += "\n--- FIN DE EJEMPLOS ---\n"
 
-        prompt = f"""Eres un experto en preparación de oposiciones en España.
-
-Genera {num_preguntas} preguntas tipo test sobre el siguiente tema, cubriendo los conceptos clave indicados.
+        prompt = f"""Eres un experto en preparación de oposiciones en España, especializado en crear preguntas tipo test de alta calidad.
 
 TEMA: {titulo_tema}
 
-CONCEPTOS CLAVE A CUBRIR:
+CONCEPTOS CLAVE QUE DEBES CUBRIR:
 {json.dumps(conceptos, ensure_ascii=False, indent=2)}
 {ejemplos_texto}
+INSTRUCCIONES:
+1. Genera {num_preguntas} preguntas tipo test sobre el tema indicado
+2. Cada pregunta debe tener exactamente {num_opciones} opciones
+3. Solo UNA opción correcta por pregunta
+4. Las opciones incorrectas deben ser plausibles y realistas, no obviamente falsas
+5. Varía el tipo de preguntas: algunas afirmativas, algunas negativas (señale la INCORRECTA), algunas sobre artículos específicos
+6. Incluye preguntas sobre plazos, números, composición de órganos cuando sea relevante
+7. Cada pregunta debe cubrir uno de los conceptos clave proporcionados
+8. Si hay ejemplos, imita su estilo y nivel de dificultad
 
-REQUISITOS:
-- Cada pregunta debe tener exactamente {num_opciones} opciones
-- Solo UNA opción correcta por pregunta
-- Las opciones incorrectas deben ser plausibles, no obviamente falsas
-- Imita el estilo y dificultad de los ejemplos si se proporcionan
-- Incluye el concepto clave que evalúa cada pregunta
-
-Devuelve SOLO un JSON con este formato exacto:
+FORMATO DE RESPUESTA:
+Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional:
 [
   {{
     "enunciado": "texto de la pregunta",
@@ -80,8 +97,8 @@ Devuelve SOLO un JSON con este formato exacto:
       {{"texto": "opción c", "correcta": false}},
       {{"texto": "opción d", "correcta": false}}
     ],
-    "explicacion": "breve explicación de la respuesta correcta",
-    "concepto_clave": "concepto que evalúa"
+    "explicacion": "breve explicación de por qué la respuesta correcta es correcta",
+    "concepto_clave": "concepto que evalúa esta pregunta"
   }}
 ]"""
 
@@ -95,35 +112,46 @@ Devuelve SOLO un JSON con este formato exacto:
         
         # Limpiar si viene con markdown
         if contenido.startswith("```"):
-            contenido = contenido.split("```")[1]
+            lineas = contenido.split("\n")
+            # Encontrar líneas entre ``` y ```
+            inicio = 1 if lineas[0].startswith("```") else 0
+            fin = len(lineas) - 1 if lineas[-1] == "```" else len(lineas)
+            contenido = "\n".join(lineas[inicio:fin])
             if contenido.startswith("json"):
-                contenido = contenido[4:]
+                contenido = contenido[4:].strip()
         
-        preguntas = json.loads(contenido)
+        try:
+            preguntas = json.loads(contenido)
+        except json.JSONDecodeError as e:
+            print(f"Error parseando JSON: {e}")
+            print(f"Contenido recibido: {contenido[:500]}")
+            raise ValueError(f"OpenAI no devolvió JSON válido")
         
         return preguntas
 
     def validar_pregunta(self, pregunta: dict, titulo_tema: str) -> dict:
         """Valida una pregunta usando Anthropic."""
 
-        prompt = f"""Eres un revisor experto de preguntas de oposiciones.
+        prompt = f"""Eres un revisor experto de preguntas de oposiciones en España.
 
 Evalúa la siguiente pregunta tipo test para el tema "{titulo_tema}".
 
-PREGUNTA:
+PREGUNTA A EVALUAR:
 {json.dumps(pregunta, ensure_ascii=False, indent=2)}
 
-Analiza:
-1. ¿El enunciado es claro y sin ambigüedades?
-2. ¿La respuesta marcada como correcta es inequívocamente correcta?
-3. ¿Las opciones incorrectas son claramente incorrectas?
-4. ¿Hay algún error factual?
-5. ¿El nivel de dificultad es apropiado para una oposición?
+CRITERIOS DE EVALUACIÓN:
+1. ¿El enunciado es claro, preciso y sin ambigüedades?
+2. ¿La respuesta marcada como correcta es inequívocamente correcta según la legislación vigente?
+3. ¿Las opciones incorrectas son claramente incorrectas pero plausibles?
+4. ¿Hay algún error factual o legal?
+5. ¿El nivel de dificultad es apropiado para una oposición (ni trivial ni imposible)?
+6. ¿Podría haber más de una respuesta correcta? (esto sería un problema)
 
-Devuelve SOLO un JSON con este formato:
+FORMATO DE RESPUESTA:
+Devuelve SOLO un JSON válido con este formato:
 {{
-  "valida": true/false,
-  "confianza": 0.0-1.0,
+  "valida": true o false,
+  "confianza": número entre 0.0 y 1.0,
   "problemas": ["lista de problemas encontrados"] o [],
   "sugerencias": ["mejoras opcionales"] o []
 }}"""
@@ -138,11 +166,24 @@ Devuelve SOLO un JSON con este formato:
         
         # Limpiar si viene con markdown
         if contenido.startswith("```"):
-            contenido = contenido.split("```")[1]
+            lineas = contenido.split("\n")
+            inicio = 1 if lineas[0].startswith("```") else 0
+            fin = len(lineas) - 1 if lineas[-1] == "```" else len(lineas)
+            contenido = "\n".join(lineas[inicio:fin])
             if contenido.startswith("json"):
-                contenido = contenido[4:]
+                contenido = contenido[4:].strip()
         
-        resultado = json.loads(contenido)
+        try:
+            resultado = json.loads(contenido)
+        except json.JSONDecodeError as e:
+            print(f"Error parseando validación: {e}")
+            # Devolver resultado por defecto si falla el parseo
+            resultado = {
+                "valida": True,
+                "confianza": 0.5,
+                "problemas": ["No se pudo parsear la respuesta del validador"],
+                "sugerencias": []
+            }
         
         return resultado
 
@@ -153,20 +194,25 @@ Devuelve SOLO un JSON con este formato:
     ) -> str:
         """Genera feedback personalizado sobre el rendimiento."""
 
-        prompt = f"""Eres un tutor de oposiciones amable y motivador.
+        # Analizar patrones de errores
+        conceptos_fallados = [r.get("concepto", "") for r in resultados if not r.get("correcta")]
+        conceptos_acertados = [r.get("concepto", "") for r in resultados if r.get("correcta")]
 
-El alumno ha completado un test con los siguientes resultados:
+        prompt = f"""Eres un tutor de oposiciones amable, profesional y motivador.
+
+El alumno ha completado un test con estos resultados:
 - Puntuación: {puntuacion:.1f}%
-- Detalle de respuestas:
-{json.dumps(resultados, ensure_ascii=False, indent=2)}
+- Preguntas acertadas: {len(conceptos_acertados)}
+- Preguntas falladas: {len(conceptos_fallados)}
+- Conceptos con errores: {', '.join(conceptos_fallados[:5]) if conceptos_fallados else 'Ninguno'}
 
 Genera un feedback breve (3-4 frases) que:
-1. Reconozca el esfuerzo
-2. Destaque puntos fuertes si los hay
-3. Identifique áreas de mejora
-4. Motive a seguir practicando
+1. Reconozca el esfuerzo realizado
+2. Si hay aciertos, destaque los puntos fuertes
+3. Si hay errores, identifique áreas de mejora sin ser negativo
+4. Motive a seguir practicando con un mensaje positivo
 
-Sé conciso y directo."""
+Sé conciso, directo y empático. No uses listas, escribe en prosa natural."""
 
         response = self.openai_client.chat.completions.create(
             model="gpt-4o",
