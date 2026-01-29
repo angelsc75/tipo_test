@@ -17,39 +17,85 @@ class TestService:
         self,
         db: Session,
         tema_id: int,
-        num_preguntas: int = 10
+        num_preguntas: int = 10,
+        usuario_id: int = None
     ) -> List[Pregunta]:
-        """Obtiene preguntas aleatorias de un tema."""
+        """Obtiene preguntas aleatorias de un tema, evitando repetir las recientes."""
         
-        preguntas = db.query(Pregunta).filter(
+        # Obtener IDs de preguntas respondidas recientemente (últimas 50)
+        preguntas_recientes = []
+        if usuario_id:
+            recientes = db.query(Respuesta.pregunta_id).filter(
+                Respuesta.usuario_id == usuario_id
+            ).order_by(Respuesta.created_at.desc()).limit(50).all()
+            preguntas_recientes = [r[0] for r in recientes]
+        
+        # Obtener preguntas activas excluyendo las recientes
+        query = db.query(Pregunta).filter(
             Pregunta.tema_id == tema_id,
             Pregunta.activa == True
-        ).all()
-
+        )
+        
+        if preguntas_recientes:
+            query = query.filter(~Pregunta.id.in_(preguntas_recientes))
+        
+        preguntas = query.all()
+        
+        # Si no hay suficientes preguntas sin repetir, incluir todas
+        if len(preguntas) < num_preguntas:
+            preguntas = db.query(Pregunta).filter(
+                Pregunta.tema_id == tema_id,
+                Pregunta.activa == True
+            ).all()
+        
         if len(preguntas) <= num_preguntas:
+            random.shuffle(preguntas)
             return preguntas
-
+        
         return random.sample(preguntas, num_preguntas)
 
     def obtener_preguntas_bloque(
         self,
         db: Session,
         bloque_id: int,
-        num_preguntas: int = 20
+        num_preguntas: int = 20,
+        usuario_id: int = None
     ) -> List[Pregunta]:
         """Obtiene preguntas aleatorias de todos los temas de un bloque."""
         
         temas_ids = db.query(Tema.id).filter(Tema.bloque_id == bloque_id).all()
         temas_ids = [t[0] for t in temas_ids]
-
-        preguntas = db.query(Pregunta).filter(
+        
+        # Obtener IDs de preguntas respondidas recientemente
+        preguntas_recientes = []
+        if usuario_id:
+            recientes = db.query(Respuesta.pregunta_id).filter(
+                Respuesta.usuario_id == usuario_id
+            ).order_by(Respuesta.created_at.desc()).limit(50).all()
+            preguntas_recientes = [r[0] for r in recientes]
+        
+        # Obtener preguntas excluyendo las recientes
+        query = db.query(Pregunta).filter(
             Pregunta.tema_id.in_(temas_ids),
             Pregunta.activa == True
-        ).all()
-
+        )
+        
+        if preguntas_recientes:
+            query = query.filter(~Pregunta.id.in_(preguntas_recientes))
+        
+        preguntas = query.all()
+        
+        # Si no hay suficientes, incluir todas
+        if len(preguntas) < num_preguntas:
+            preguntas = db.query(Pregunta).filter(
+                Pregunta.tema_id.in_(temas_ids),
+                Pregunta.activa == True
+            ).all()
+        
         if len(preguntas) <= num_preguntas:
+            random.shuffle(preguntas)
             return preguntas
-
+        
         return random.sample(preguntas, num_preguntas)
 
     def crear_sesion(
