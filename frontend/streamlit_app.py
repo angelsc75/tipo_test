@@ -399,23 +399,64 @@ def pagina_resultados():
         st.metric("Correctas", correctas)
     
     with col2:
-        st.metric("Total", total)
+        st.metric("Incorrectas", total - correctas)
     
     with col3:
-        st.metric("Tiempo", f"{resultado.get('tiempo_total', 0):.0f}s")
+        st.metric("Total", total)
     
-    # Obtener feedback
+    # Mostrar revisión de preguntas
     st.divider()
-    if st.button("Ver feedback personalizado"):
-        response = requests.post(
-            f"{API_URL}/tests/feedback",
-            params={"sesion_id": st.session_state.sesion_test}
-        )
+    st.subheader("Revisión de preguntas")
+    
+    # Obtener detalle de las preguntas con respuestas
+    preguntas = st.session_state.get('preguntas', [])
+    respuestas_usuario = st.session_state.get('respuestas', {})
+    
+    # Obtener las respuestas correctas de la API
+    for i, pregunta in enumerate(preguntas, 1):
+        pregunta_id = pregunta['id']
+        opcion_usuario = respuestas_usuario.get(pregunta_id)
+        
+        # Obtener detalle completo de la pregunta (con respuesta correcta)
+        response = requests.get(f"{API_URL}/admin/pregunta/{pregunta_id}")
+        
         if response.status_code == 200:
-            feedback = response.json().get('feedback', '')
-            st.info(feedback)
-        else:
-            st.write("No se pudo generar el feedback")
+            pregunta_completa = response.json()
+            opciones = pregunta_completa.get('opciones', [])
+            explicacion = pregunta_completa.get('explicacion', '')
+            
+            # Encontrar respuesta correcta
+            respuesta_correcta_idx = None
+            for idx, op in enumerate(opciones):
+                if op.get('correcta'):
+                    respuesta_correcta_idx = idx
+                    break
+            
+            es_correcta = opcion_usuario == respuesta_correcta_idx
+            
+            # Mostrar pregunta
+            with st.expander(
+                f"{'✅' if es_correcta else '❌'} Pregunta {i}: {pregunta['enunciado'][:60]}...",
+                expanded=not es_correcta  # Expandir solo las falladas
+            ):
+                st.write(f"**{pregunta['enunciado']}**")
+                st.write("")
+                
+                for idx, op in enumerate(opciones):
+                    letra = chr(97 + idx)
+                    texto = op.get('texto', '')
+                    
+                    if idx == respuesta_correcta_idx and idx == opcion_usuario:
+                        st.write(f"✅ {letra}) {texto} ← Tu respuesta (correcta)")
+                    elif idx == respuesta_correcta_idx:
+                        st.write(f"✅ {letra}) {texto} ← Respuesta correcta")
+                    elif idx == opcion_usuario:
+                        st.write(f"❌ {letra}) {texto} ← Tu respuesta")
+                    else:
+                        st.write(f"⚪ {letra}) {texto}")
+                
+                if not es_correcta and explicacion:
+                    st.info(f"**Explicación:** {explicacion}")
     
     st.divider()
     
