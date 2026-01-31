@@ -301,3 +301,20 @@ def listar_preguntas(
         }
         for p in preguntas
     ]
+    
+@router.get("/pregunta/{pregunta_id}")
+def obtener_pregunta(
+    pregunta_id: int,
+    db: Session = Depends(get_db)
+):
+    """Obtiene el detalle completo de una pregunta."""
+    
+    pregunta = db.query(Pregunta).filter(Pregunta.id == pregunta_id).first()
+    
+    if not pregunta:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pregunta no encontrada"
+        )
+    
+    return pregunta.contenido
