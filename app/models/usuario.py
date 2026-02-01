@@ -16,3 +16,4 @@ class Usuario(Base):
 
     respuestas = relationship("Respuesta", back_populates="usuario")
     sesiones = relationship("SesionTest", back_populates="usuario")
+    reportes = relationship("Reporte", back_populates="usuario")
