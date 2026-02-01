@@ -132,29 +132,37 @@ Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional
     def validar_pregunta(self, pregunta: dict, titulo_tema: str) -> dict:
         """Valida una pregunta usando Anthropic."""
 
-        prompt = f"""Eres un revisor experto de preguntas de oposiciones en España.
+        prompt = f"""Eres un revisor experto de preguntas de oposiciones en España. Tienes amplio conocimiento de Derecho Constitucional y administrativo.
 
-Evalúa la siguiente pregunta tipo test para el tema "{titulo_tema}".
+    CONTEXTO IMPORTANTE:
+    - Las preguntas son para oposiciones, donde se usa terminología jurídica precisa
+    - "Derechos fundamentales" se refiere específicamente a los arts. 15-29 CE (Sección 1ª del Capítulo II)
+    - "Derechos de los ciudadanos" son los arts. 30-38 CE (Sección 2ª)
+    - "Principios rectores" son los arts. 39-52 CE (Capítulo III)
+    - Esta distinción es clave en oposiciones y las preguntas que la evalúan son válidas
 
-PREGUNTA A EVALUAR:
-{json.dumps(pregunta, ensure_ascii=False, indent=2)}
+    PREGUNTA A EVALUAR (Tema: "{titulo_tema}"):
+    {json.dumps(pregunta, ensure_ascii=False, indent=2)}
 
-CRITERIOS DE EVALUACIÓN:
-1. ¿El enunciado es claro, preciso y sin ambigüedades?
-2. ¿La respuesta marcada como correcta es inequívocamente correcta según la legislación vigente?
-3. ¿Las opciones incorrectas son claramente incorrectas pero plausibles?
-4. ¿Hay algún error factual o legal?
-5. ¿El nivel de dificultad es apropiado para una oposición (ni trivial ni imposible)?
-6. ¿Podría haber más de una respuesta correcta? (esto sería un problema)
+    CRITERIOS DE EVALUACIÓN:
+    1. ¿El enunciado es claro para un opositor?
+    2. ¿La respuesta correcta es jurídicamente correcta?
+    3. ¿Las opciones incorrectas son claramente incorrectas?
+    4. ¿Hay errores factuales graves (artículos mal citados, datos incorrectos)?
+    5. ¿Podría haber más de una respuesta correcta? (esto sí sería un problema)
 
-FORMATO DE RESPUESTA:
-Devuelve SOLO un JSON válido con este formato:
-{{
-  "valida": true o false,
-  "confianza": número entre 0.0 y 1.0,
-  "problemas": ["lista de problemas encontrados"] o [],
-  "sugerencias": ["mejoras opcionales"] o []
-}}"""
+    IMPORTANTE: 
+    - Sé pragmático. Si la pregunta funciona bien en un contexto de examen, es válida.
+    - No marques como problema distinciones técnicas que son precisamente lo que se evalúa.
+    - Solo marca como inválida si hay un error factual grave o ambigüedad real.
+
+    FORMATO DE RESPUESTA (solo JSON):
+    {{
+    "valida": true o false,
+    "confianza": número entre 0.0 y 1.0,
+    "problemas": ["solo problemas graves que invalidan la pregunta"] o [],
+    "sugerencias": ["mejoras opcionales menores"] o []
+    }}"""
 
         response = self.anthropic_client.messages.create(
             model="claude-sonnet-4-20250514",
@@ -177,7 +185,6 @@ Devuelve SOLO un JSON válido con este formato:
             resultado = json.loads(contenido)
         except json.JSONDecodeError as e:
             print(f"Error parseando validación: {e}")
-            # Devolver resultado por defecto si falla el parseo
             resultado = {
                 "valida": True,
                 "confianza": 0.5,
