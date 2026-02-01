@@ -147,6 +147,13 @@ def pagina_menu():
         cambiar_pagina("historial")
         st.rerun()
     
+    # Mostrar botón admin solo para admin
+    if st.session_state.usuario.get('email') == 'admin@admin.com':
+        st.divider()
+        if st.button("🔧 Panel de administración", use_container_width=True):
+            cambiar_pagina("admin")
+            st.rerun()
+    
     st.divider()
     
     if st.button("Cerrar sesión", use_container_width=True):
@@ -408,16 +415,14 @@ def pagina_resultados():
     st.divider()
     st.subheader("Revisión de preguntas")
     
-    # Obtener detalle de las preguntas con respuestas
     preguntas = st.session_state.get('preguntas', [])
     respuestas_usuario = st.session_state.get('respuestas', {})
     
-    # Obtener las respuestas correctas de la API
     for i, pregunta in enumerate(preguntas, 1):
         pregunta_id = pregunta['id']
         opcion_usuario = respuestas_usuario.get(pregunta_id)
         
-        # Obtener detalle completo de la pregunta (con respuesta correcta)
+        # Obtener detalle completo de la pregunta
         response = requests.get(f"{API_URL}/admin/pregunta/{pregunta_id}")
         
         if response.status_code == 200:
@@ -437,7 +442,7 @@ def pagina_resultados():
             # Mostrar pregunta
             with st.expander(
                 f"{'✅' if es_correcta else '❌'} Pregunta {i}: {pregunta['enunciado'][:60]}...",
-                expanded=not es_correcta  # Expandir solo las falladas
+                expanded=not es_correcta
             ):
                 st.write(f"**{pregunta['enunciado']}**")
                 st.write("")
@@ -457,6 +462,28 @@ def pagina_resultados():
                 
                 if not es_correcta and explicacion:
                     st.info(f"**Explicación:** {explicacion}")
+                
+                # Botón para reportar error
+                st.write("")
+                with st.popover("🚩 Reportar error"):
+                    comentario = st.text_area(
+                        "¿Qué error has detectado?",
+                        key=f"comentario_{pregunta_id}",
+                        placeholder="Ej: La respuesta correcta está mal, el artículo citado no es correcto..."
+                    )
+                    if st.button("Enviar reporte", key=f"reportar_{pregunta_id}"):
+                        response = requests.post(
+                            f"{API_URL}/tests/reportar",
+                            params={
+                                "pregunta_id": pregunta_id,
+                                "usuario_id": st.session_state.usuario['id'],
+                                "comentario": comentario if comentario else None
+                            }
+                        )
+                        if response.status_code == 200:
+                            st.success("Reporte enviado. ¡Gracias!")
+                        else:
+                            st.error("Error al enviar el reporte")
     
     st.divider()
     
@@ -592,7 +619,8 @@ def main():
         "confirmar_finalizar": pagina_confirmar_finalizar,
         "resultados": pagina_resultados,
         "progreso": pagina_progreso,
-        "historial": pagina_historial
+        "historial": pagina_historial,
+        "admin": pagina_admin
     }
     
     pagina_actual = st.session_state.pagina
@@ -601,6 +629,188 @@ def main():
         paginas[pagina_actual]()
     else:
         pagina_inicio()
+def pagina_admin():
+    st.title("🔧 Panel de Administración")
+    
+    # Verificar si es admin (por ahora, simple)
+    if st.session_state.usuario.get('email') != 'admin@admin.com':
+        st.warning("Acceso solo para administradores")
+        if st.button("Volver al menú"):
+            cambiar_pagina("menu")
+            st.rerun()
+        return
+    
+    tab1, tab2, tab3 = st.tabs(["📝 Preguntas pendientes", "🚩 Reportes", "📊 Estadísticas"])
+    
+    with tab1:
+        pagina_admin_preguntas()
+    
+    with tab2:
+        pagina_admin_reportes()
+    
+    with tab3:
+        pagina_admin_estadisticas()
+    
+    st.divider()
+    if st.button("Volver al menú"):
+        cambiar_pagina("menu")
+        st.rerun()
+
+
+def pagina_admin_preguntas():
+    st.subheader("Preguntas pendientes de revisión")
+    
+    response = requests.get(f"{API_URL}/admin/preguntas/pendientes")
+    
+    if response.status_code != 200:
+        st.error("Error al cargar preguntas")
+        return
+    
+    preguntas = response.json()
+    
+    if not preguntas:
+        st.success("No hay preguntas pendientes de revisión")
+        return
+    
+    st.write(f"**{len(preguntas)} preguntas pendientes**")
+    
+    for p in preguntas:
+        with st.expander(f"ID {p['id']}: {p['enunciado'][:70]}..."):
+            st.write(f"**Enunciado:** {p['enunciado']}")
+            st.write("")
+            st.write("**Opciones:**")
+            for idx, op in enumerate(p.get('opciones', [])):
+                letra = chr(97 + idx)
+                marca = "✅" if op.get('correcta') else "⚪"
+                st.write(f"{marca} {letra}) {op.get('texto', '')}")
+            
+            if p.get('explicacion'):
+                st.info(f"**Explicación:** {p['explicacion']}")
+            
+            # Mostrar validación LLM si existe
+            if p.get('validacion_llm'):
+                val = p['validacion_llm']
+                st.write("---")
+                st.write("**Validación LLM:**")
+                confianza = val.get('confianza', 0)
+                if val.get('valida'):
+                    st.success(f"✅ Válida (confianza: {confianza})")
+                else:
+                    st.error(f"❌ Problemas detectados (confianza: {confianza})")
+                
+                if val.get('problemas'):
+                    st.write("**Problemas:**")
+                    for prob in val['problemas']:
+                        st.write(f"- {prob}")
+                
+                if val.get('sugerencias'):
+                    st.write("**Sugerencias:**")
+                    for sug in val['sugerencias']:
+                        st.write(f"- {sug}")
+            
+            # Botones de acción
+            st.write("")
+            col1, col2, col3 = st.columns(3)
+            
+            with col1:
+                if st.button("✅ Aprobar", key=f"aprobar_{p['id']}", use_container_width=True):
+                    resp = requests.patch(f"{API_URL}/admin/preguntas/{p['id']}/aprobar")
+                    if resp.status_code == 200:
+                        st.success("Pregunta aprobada")
+                        st.rerun()
+                    else:
+                        st.error("Error al aprobar")
+            
+            with col2:
+                if st.button("❌ Rechazar", key=f"rechazar_{p['id']}", use_container_width=True):
+                    resp = requests.patch(f"{API_URL}/admin/preguntas/{p['id']}/rechazar")
+                    if resp.status_code == 200:
+                        st.success("Pregunta rechazada")
+                        st.rerun()
+                    else:
+                        st.error("Error al rechazar")
+            
+            with col3:
+                if st.button("🔍 Validar", key=f"validar_{p['id']}", use_container_width=True):
+                    with st.spinner("Validando con IA..."):
+                        resp = requests.post(f"{API_URL}/admin/preguntas/{p['id']}/validar")
+                        if resp.status_code == 200:
+                            st.success("Validación completada")
+                            st.rerun()
+                        else:
+                            st.error("Error al validar")
+
+
+def pagina_admin_reportes():
+    st.subheader("Reportes de usuarios")
+    
+    # Selector de estado
+    estado = st.selectbox("Filtrar por estado", ["pendiente", "revisado", "resuelto"])
+    
+    response = requests.get(f"{API_URL}/admin/reportes", params={"estado": estado})
+    
+    if response.status_code != 200:
+        st.error("Error al cargar reportes")
+        return
+    
+    reportes = response.json()
+    
+    if not reportes:
+        st.info(f"No hay reportes con estado '{estado}'")
+        return
+    
+    st.write(f"**{len(reportes)} reportes**")
+    
+    for r in reportes:
+        with st.expander(f"Reporte #{r['id']} - Pregunta {r['pregunta_id']}"):
+            st.write(f"**Pregunta:** {r.get('enunciado', 'N/A')}")
+            st.write(f"**Usuario ID:** {r['usuario_id']}")
+            st.write(f"**Fecha:** {r['created_at'][:10]}")
+            st.write(f"**Comentario:** {r.get('comentario') or 'Sin comentario'}")
+            
+            st.write("")
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                if st.button("✅ Marcar resuelto", key=f"resolver_{r['id']}", use_container_width=True):
+                    resp = requests.patch(f"{API_URL}/admin/reportes/{r['id']}/resolver")
+                    if resp.status_code == 200:
+                        st.success("Reporte resuelto")
+                        st.rerun()
+                    else:
+                        st.error("Error")
+            
+            with col2:
+                if st.button("🔗 Ver pregunta", key=f"ver_{r['id']}", use_container_width=True):
+                    st.session_state.ver_pregunta_id = r['pregunta_id']
+                    st.rerun()
+
+
+def pagina_admin_estadisticas():
+    st.subheader("Estadísticas generales")
+    
+    # Contar preguntas por estado
+    response_pendientes = requests.get(f"{API_URL}/admin/preguntas/pendientes")
+    
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        if response_pendientes.status_code == 200:
+            pendientes = len(response_pendientes.json())
+            st.metric("Pendientes", pendientes)
+        else:
+            st.metric("Pendientes", "?")
+    
+    with col2:
+        response_reportes = requests.get(f"{API_URL}/admin/reportes", params={"estado": "pendiente"})
+        if response_reportes.status_code == 200:
+            reportes = len(response_reportes.json())
+            st.metric("Reportes pendientes", reportes)
+        else:
+            st.metric("Reportes pendientes", "?")
+    
+    with col3:
+        st.metric("Temas", "9")  # Por ahora fijo
 
 
 if __name__ == "__main__":
