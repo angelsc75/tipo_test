@@ -4,10 +4,11 @@ from typing import List, Optional
 
 from app.database import get_db
 from app.models.tema import Temario, Bloque, Tema
-from app.models.pregunta import Pregunta
+from app.models.pregunta import Pregunta, Reporte
 from app.schemas.tema import TemarioCreate, BloqueCreate, TemaCreate
 from app.schemas.pregunta import PreguntaCreate
 from app.services.llm_service import llm_service
+
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -140,7 +141,6 @@ def generar_preguntas(
         Pregunta.activa == True
     ).all()
     
-    # Filtrar solo las que son ejemplos reales
     ejemplos_reales = []
     for ej in ejemplos_db:
         if ej.contenido.get("es_ejemplo"):
@@ -148,8 +148,6 @@ def generar_preguntas(
                 "enunciado": ej.contenido.get("enunciado"),
                 "opciones": ej.contenido.get("opciones")
             })
-    
-    print(f"Usando {len(ejemplos_reales)} ejemplos reales para el tema {tema_id}")
     
     # Generar preguntas
     preguntas_generadas = llm_service.generar_preguntas(
@@ -160,13 +158,14 @@ def generar_preguntas(
         num_opciones=num_opciones
     )
     
-    # Guardar en base de datos
+    # Guardar como pendientes
     preguntas_creadas = []
     for p in preguntas_generadas:
         pregunta = Pregunta(
             tema_id=tema_id,
             contenido=p,
-            activa=True
+            estado="pendiente",
+            activa=False
         )
         db.add(pregunta)
         preguntas_creadas.append(p)
@@ -175,18 +174,37 @@ def generar_preguntas(
     
     return {
         "tema_id": tema_id,
-        "ejemplos_usados": len(ejemplos_reales),
         "preguntas_generadas": len(preguntas_creadas),
-        "preguntas": preguntas_creadas
+        "estado": "pendiente",
+        "mensaje": "Preguntas creadas. Pendientes de revisión."
     }
-
+@router.get("/preguntas/pendientes")
+def listar_pendientes(db: Session = Depends(get_db)):
+    """Lista preguntas pendientes de revisión."""
+    
+    preguntas = db.query(Pregunta).filter(
+        Pregunta.estado == "pendiente"
+    ).all()
+    
+    return [
+        {
+            "id": p.id,
+            "tema_id": p.tema_id,
+            "enunciado": p.contenido.get("enunciado"),
+            "opciones": p.contenido.get("opciones"),
+            "explicacion": p.contenido.get("explicacion"),
+            "validacion_llm": p.validacion_llm,
+            "created_at": p.created_at.isoformat()
+        }
+        for p in preguntas
+    ]    
 
 @router.post("/preguntas/{pregunta_id}/validar")
 def validar_pregunta(
     pregunta_id: int,
     db: Session = Depends(get_db)
 ):
-    """Valida una pregunta usando LLM (Anthropic)."""
+    """Valida una pregunta usando LLM y guarda el resultado."""
     
     pregunta = db.query(Pregunta).filter(Pregunta.id == pregunta_id).first()
     
@@ -202,6 +220,10 @@ def validar_pregunta(
         pregunta=pregunta.contenido,
         titulo_tema=tema.titulo if tema else ""
     )
+    
+    # Guardar resultado de validación
+    pregunta.validacion_llm = resultado
+    db.commit()
     
     return {
         "pregunta_id": pregunta_id,
@@ -301,7 +323,7 @@ def listar_preguntas(
         }
         for p in preguntas
     ]
-    
+
 @router.get("/pregunta/{pregunta_id}")
 def obtener_pregunta(
     pregunta_id: int,
@@ -318,3 +340,79 @@ def obtener_pregunta(
         )
     
     return pregunta.contenido
+
+
+
+
+
+
+@router.patch("/preguntas/{pregunta_id}/aprobar")
+def aprobar_pregunta(pregunta_id: int, db: Session = Depends(get_db)):
+    """Aprueba una pregunta y la activa."""
+    
+    pregunta = db.query(Pregunta).filter(Pregunta.id == pregunta_id).first()
+    
+    if not pregunta:
+        raise HTTPException(status_code=404, detail="Pregunta no encontrada")
+    
+    pregunta.estado = "aprobada"
+    pregunta.activa = True
+    db.commit()
+    
+    return {"mensaje": "Pregunta aprobada", "pregunta_id": pregunta_id}
+
+
+@router.patch("/preguntas/{pregunta_id}/rechazar")
+def rechazar_pregunta(pregunta_id: int, db: Session = Depends(get_db)):
+    """Rechaza una pregunta."""
+    
+    pregunta = db.query(Pregunta).filter(Pregunta.id == pregunta_id).first()
+    
+    if not pregunta:
+        raise HTTPException(status_code=404, detail="Pregunta no encontrada")
+    
+    pregunta.estado = "rechazada"
+    pregunta.activa = False
+    db.commit()
+    
+    return {"mensaje": "Pregunta rechazada", "pregunta_id": pregunta_id}
+
+
+@router.get("/reportes")
+def listar_reportes(
+    estado: str = "pendiente",
+    db: Session = Depends(get_db)
+):
+    """Lista reportes de usuarios."""
+    
+    reportes = db.query(Reporte).filter(Reporte.estado == estado).all()
+    
+    resultado = []
+    for r in reportes:
+        pregunta = db.query(Pregunta).filter(Pregunta.id == r.pregunta_id).first()
+        resultado.append({
+            "id": r.id,
+            "pregunta_id": r.pregunta_id,
+            "enunciado": pregunta.contenido.get("enunciado") if pregunta else None,
+            "usuario_id": r.usuario_id,
+            "comentario": r.comentario,
+            "estado": r.estado,
+            "created_at": r.created_at.isoformat()
+        })
+    
+    return resultado
+
+
+@router.patch("/reportes/{reporte_id}/resolver")
+def resolver_reporte(reporte_id: int, db: Session = Depends(get_db)):
+    """Marca un reporte como resuelto."""
+    
+    reporte = db.query(Reporte).filter(Reporte.id == reporte_id).first()
+    
+    if not reporte:
+        raise HTTPException(status_code=404, detail="Reporte no encontrado")
+    
+    reporte.estado = "resuelto"
+    db.commit()
+    
+    return {"mensaje": "Reporte resuelto", "reporte_id": reporte_id}
