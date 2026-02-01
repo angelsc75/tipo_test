@@ -9,6 +9,7 @@ from app.schemas.respuesta import SesionTestCreate, SesionTestResponse, Respuest
 from app.schemas.pregunta import PreguntaResponse
 from app.services.test_service import test_service
 from app.services.llm_service import llm_service
+from app.models.pregunta import Reporte
 
 router = APIRouter(prefix="/tests", tags=["tests"])
 
@@ -212,3 +213,28 @@ def generar_feedback(
     feedback = llm_service.generar_feedback(resultados, sesion.puntuacion)
     
     return {"feedback": feedback}
+@router.post("/reportar")
+def reportar_pregunta(
+    pregunta_id: int,
+    usuario_id: int,
+    comentario: str = None,
+    db: Session = Depends(get_db)
+):
+    """Permite a un usuario reportar un error en una pregunta."""
+    
+    # Verificar que la pregunta existe
+    pregunta = db.query(Pregunta).filter(Pregunta.id == pregunta_id).first()
+    if not pregunta:
+        raise HTTPException(status_code=404, detail="Pregunta no encontrada")
+    
+    # Crear reporte
+    reporte = Reporte(
+        pregunta_id=pregunta_id,
+        usuario_id=usuario_id,
+        comentario=comentario
+    )
+    
+    db.add(reporte)
+    db.commit()
+    
+    return {"mensaje": "Reporte enviado", "reporte_id": reporte.id}
