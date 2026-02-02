@@ -658,9 +658,62 @@ def pagina_admin():
 
 
 def pagina_admin_preguntas():
-    st.subheader("Preguntas pendientes de revisión")
+    st.subheader("Gestión de preguntas")
     
-    response = requests.get(f"{API_URL}/admin/preguntas/pendientes")
+    # Filtros en columnas
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        filtro_estado = st.selectbox(
+            "Estado:",
+            ["Todas", "Pendientes", "Con problemas LLM", "Aprobadas", "Rechazadas"]
+        )
+    
+    with col2:
+        # Obtener bloques
+        response_bloques = requests.get(f"{API_URL}/tests/bloques")
+        bloques_opciones = {"Todos los bloques": None}
+        if response_bloques.status_code == 200:
+            for b in response_bloques.json():
+                bloques_opciones[f"Bloque {b['numero']}: {b['nombre'][:30]}..."] = b['id']
+        
+        filtro_bloque = st.selectbox("Bloque:", list(bloques_opciones.keys()))
+        bloque_id = bloques_opciones[filtro_bloque]
+    
+    with col3:
+        # Obtener temas del bloque seleccionado
+        temas_opciones = {"Todos los temas": None}
+        if bloque_id:
+            response_temas = requests.get(f"{API_URL}/tests/bloques/{bloque_id}/temas")
+            if response_temas.status_code == 200:
+                for t in response_temas.json():
+                    temas_opciones[f"Tema {t['numero']}: {t['titulo'][:30]}..."] = t['id']
+        
+        filtro_tema = st.selectbox("Tema:", list(temas_opciones.keys()))
+        tema_id = temas_opciones[filtro_tema]
+    
+    # Búsqueda
+    busqueda = st.text_input("🔍 Buscar en enunciado:", placeholder="Escribe para buscar...")
+    
+    # Obtener preguntas según filtro
+    params = {}
+    if tema_id:
+        params["tema_id"] = tema_id
+    if busqueda:
+        params["busqueda"] = busqueda
+    
+    if filtro_estado == "Pendientes":
+        response = requests.get(f"{API_URL}/admin/preguntas/pendientes", params=params)
+    elif filtro_estado == "Con problemas LLM":
+        response = requests.get(f"{API_URL}/admin/preguntas/con-problemas", params=params)
+    elif filtro_estado == "Aprobadas":
+        params["estado"] = "aprobada"
+        response = requests.get(f"{API_URL}/admin/preguntas/filtrar", params=params)
+    elif filtro_estado == "Rechazadas":
+        params["estado"] = "rechazada"
+        response = requests.get(f"{API_URL}/admin/preguntas/filtrar", params=params)
+    else:
+        response = requests.get(f"{API_URL}/admin/preguntas/filtrar", params=params)
     
     if response.status_code != 200:
         st.error("Error al cargar preguntas")
@@ -669,14 +722,44 @@ def pagina_admin_preguntas():
     preguntas = response.json()
     
     if not preguntas:
-        st.success("No hay preguntas pendientes de revisión")
+        st.info("No hay preguntas con estos filtros")
         return
     
-    st.write(f"**{len(preguntas)} preguntas pendientes**")
+    # Paginación
+    total = len(preguntas)
+    por_pagina = 10
+    total_paginas = (total + por_pagina - 1) // por_pagina
     
-    for p in preguntas:
-        with st.expander(f"ID {p['id']}: {p['enunciado'][:70]}..."):
+    st.write(f"**{total} preguntas encontradas**")
+    
+    pagina = st.number_input(
+        f"Página (1-{total_paginas}):",
+        min_value=1,
+        max_value=max(1, total_paginas),
+        value=1
+    )
+    
+    inicio = (pagina - 1) * por_pagina
+    fin = inicio + por_pagina
+    preguntas_pagina = preguntas[inicio:fin]
+    
+    st.write(f"Mostrando {inicio + 1}-{min(fin, total)} de {total}")
+    
+    # Mostrar preguntas
+    for p in preguntas_pagina:
+        estado_emoji = {
+            "pendiente": "⏳",
+            "aprobada": "✅",
+            "rechazada": "❌"
+        }.get(p.get('estado'), "❓")
+        
+        problema_llm = ""
+        if p.get('validacion_llm') and not p['validacion_llm'].get('valida', True):
+            problema_llm = " ⚠️"
+        
+        with st.expander(f"{estado_emoji}{problema_llm} ID {p['id']}: {p['enunciado'][:60]}..."):
             st.write(f"**Enunciado:** {p['enunciado']}")
+            st.write(f"**Estado:** {p.get('estado', 'desconocido')}")
             st.write("")
             st.write("**Opciones:**")
             for idx, op in enumerate(p.get('opciones', [])):
@@ -687,58 +770,38 @@ def pagina_admin_preguntas():
             if p.get('explicacion'):
                 st.info(f"**Explicación:** {p['explicacion']}")
             
-            # Mostrar validación LLM si existe
+            # Validación LLM
             if p.get('validacion_llm'):
                 val = p['validacion_llm']
                 st.write("---")
                 st.write("**Validación LLM:**")
-                confianza = val.get('confianza', 0)
                 if val.get('valida'):
-                    st.success(f"✅ Válida (confianza: {confianza})")
+                    st.success(f"✅ Válida (confianza: {val.get('confianza', 0)})")
                 else:
-                    st.error(f"❌ Problemas detectados (confianza: {confianza})")
-                
-                if val.get('problemas'):
-                    st.write("**Problemas:**")
-                    for prob in val['problemas']:
+                    st.error(f"❌ Problemas (confianza: {val.get('confianza', 0)})")
+                    for prob in val.get('problemas', []):
                         st.write(f"- {prob}")
-                
-                if val.get('sugerencias'):
-                    st.write("**Sugerencias:**")
-                    for sug in val['sugerencias']:
-                        st.write(f"- {sug}")
             
-            # Botones de acción
-            st.write("")
+            # Botones
             col1, col2, col3 = st.columns(3)
             
             with col1:
-                if st.button("✅ Aprobar", key=f"aprobar_{p['id']}", use_container_width=True):
-                    resp = requests.patch(f"{API_URL}/admin/preguntas/{p['id']}/aprobar")
-                    if resp.status_code == 200:
-                        st.success("Pregunta aprobada")
+                if p.get('estado') != 'aprobada':
+                    if st.button("✅ Aprobar", key=f"aprobar_{p['id']}"):
+                        requests.patch(f"{API_URL}/admin/preguntas/{p['id']}/aprobar")
                         st.rerun()
-                    else:
-                        st.error("Error al aprobar")
             
             with col2:
-                if st.button("❌ Rechazar", key=f"rechazar_{p['id']}", use_container_width=True):
-                    resp = requests.patch(f"{API_URL}/admin/preguntas/{p['id']}/rechazar")
-                    if resp.status_code == 200:
-                        st.success("Pregunta rechazada")
+                if p.get('estado') != 'rechazada':
+                    if st.button("❌ Rechazar", key=f"rechazar_{p['id']}"):
+                        requests.patch(f"{API_URL}/admin/preguntas/{p['id']}/rechazar")
                         st.rerun()
-                    else:
-                        st.error("Error al rechazar")
             
             with col3:
-                if st.button("🔍 Validar", key=f"validar_{p['id']}", use_container_width=True):
-                    with st.spinner("Validando con IA..."):
-                        resp = requests.post(f"{API_URL}/admin/preguntas/{p['id']}/validar")
-                        if resp.status_code == 200:
-                            st.success("Validación completada")
-                            st.rerun()
-                        else:
-                            st.error("Error al validar")
+                if st.button("🔍 Validar", key=f"validar_{p['id']}"):
+                    with st.spinner("Validando..."):
+                        requests.post(f"{API_URL}/admin/preguntas/{p['id']}/validar")
+                        st.rerun()
 
 
 def pagina_admin_reportes():

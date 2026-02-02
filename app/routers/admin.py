@@ -178,12 +178,124 @@ def generar_preguntas(
         "estado": "pendiente",
         "mensaje": "Preguntas creadas. Pendientes de revisión."
     }
+@router.get("/preguntas/filtrar")
+def filtrar_preguntas(
+    estado: str = None,
+    tema_id: int = None,
+    busqueda: str = None,
+    db: Session = Depends(get_db)
+):
+    """Filtra preguntas por estado, tema y/o texto."""
+    
+    query = db.query(Pregunta)
+    
+    if estado:
+        query = query.filter(Pregunta.estado == estado)
+    
+    if tema_id:
+        query = query.filter(Pregunta.tema_id == tema_id)
+    
+    preguntas = query.order_by(Pregunta.id.desc()).all()
+    
+    resultado = []
+    for p in preguntas:
+        enunciado = p.contenido.get("enunciado", "")
+        
+        # Filtrar por búsqueda si hay
+        if busqueda and busqueda.lower() not in enunciado.lower():
+            continue
+        
+        resultado.append({
+            "id": p.id,
+            "tema_id": p.tema_id,
+            "enunciado": enunciado,
+            "opciones": p.contenido.get("opciones"),
+            "explicacion": p.contenido.get("explicacion"),
+            "estado": p.estado,
+            "validacion_llm": p.validacion_llm,
+            "created_at": p.created_at.isoformat()
+        })
+    
+    return resultado
+   
 @router.get("/preguntas/pendientes")
-def listar_pendientes(db: Session = Depends(get_db)):
+def listar_pendientes(
+    tema_id: int = None,
+    busqueda: str = None,
+    db: Session = Depends(get_db)
+):
     """Lista preguntas pendientes de revisión."""
     
+    query = db.query(Pregunta).filter(Pregunta.estado == "pendiente")
+    
+    if tema_id:
+        query = query.filter(Pregunta.tema_id == tema_id)
+    
+    preguntas = query.all()
+    
+    resultado = []
+    for p in preguntas:
+        enunciado = p.contenido.get("enunciado", "")
+        
+        if busqueda and busqueda.lower() not in enunciado.lower():
+            continue
+        
+        resultado.append({
+            "id": p.id,
+            "tema_id": p.tema_id,
+            "enunciado": enunciado,
+            "opciones": p.contenido.get("opciones"),
+            "explicacion": p.contenido.get("explicacion"),
+            "estado": p.estado,
+            "validacion_llm": p.validacion_llm,
+            "created_at": p.created_at.isoformat()
+        })
+    
+    return resultado
+    
+@router.get("/preguntas/con-problemas")
+def listar_con_problemas(
+    tema_id: int = None,
+    busqueda: str = None,
+    db: Session = Depends(get_db)
+):
+    """Lista preguntas que el LLM marcó con problemas."""
+    
+    query = db.query(Pregunta).filter(Pregunta.validacion_llm.isnot(None))
+    
+    if tema_id:
+        query = query.filter(Pregunta.tema_id == tema_id)
+    
+    preguntas = query.all()
+    
+    resultado = []
+    for p in preguntas:
+        if p.validacion_llm and not p.validacion_llm.get('valida', True):
+            enunciado = p.contenido.get("enunciado", "")
+            
+            if busqueda and busqueda.lower() not in enunciado.lower():
+                continue
+            
+            resultado.append({
+                "id": p.id,
+                "tema_id": p.tema_id,
+                "enunciado": enunciado,
+                "opciones": p.contenido.get("opciones"),
+                "explicacion": p.contenido.get("explicacion"),
+                "estado": p.estado,
+                "validacion_llm": p.validacion_llm,
+                "created_at": p.created_at.isoformat()
+            })
+    
+    return resultado
+
+
+@router.get("/preguntas/activas")
+def listar_activas(db: Session = Depends(get_db)):
+    """Lista todas las preguntas activas."""
+    
     preguntas = db.query(Pregunta).filter(
-        Pregunta.estado == "pendiente"
+        Pregunta.activa == True
     ).all()
     
     return [
@@ -193,12 +305,13 @@ def listar_pendientes(db: Session = Depends(get_db)):
             "enunciado": p.contenido.get("enunciado"),
             "opciones": p.contenido.get("opciones"),
             "explicacion": p.contenido.get("explicacion"),
+            "estado": p.estado,
             "validacion_llm": p.validacion_llm,
             "created_at": p.created_at.isoformat()
         }
         for p in preguntas
-    ]    
-
+    ]
+    
 @router.post("/preguntas/{pregunta_id}/validar")
 def validar_pregunta(
     pregunta_id: int,
@@ -236,7 +349,7 @@ def validar_todas_preguntas(
     tema_id: int,
     db: Session = Depends(get_db)
 ):
-    """Valida todas las preguntas de un tema."""
+    """Valida todas las preguntas pendientes de un tema."""
     
     tema = db.query(Tema).filter(Tema.id == tema_id).first()
     
@@ -246,18 +359,28 @@ def validar_todas_preguntas(
             detail="Tema no encontrado"
         )
     
+    # Validar preguntas pendientes (sin validación previa)
     preguntas = db.query(Pregunta).filter(
         Pregunta.tema_id == tema_id,
-        Pregunta.activa == True
+        Pregunta.estado == "pendiente",
+        Pregunta.validacion_llm.is_(None)
     ).all()
+    
+    if not preguntas:
+        return {
+            "tema_id": tema_id,
+            "total": 0,
+            "validas": 0,
+            "mensaje": "No hay preguntas pendientes por validar",
+            "resultados": []
+        }
     
     resultados = []
     for p in preguntas:
         validacion = llm_service.validar_pregunta(p.contenido, tema.titulo)
         
-        # Desactivar preguntas no válidas con baja confianza
-        if not validacion.get("valida") and validacion.get("confianza", 1) < 0.7:
-            p.activa = False
+        # Guardar resultado
+        p.validacion_llm = validacion
         
         resultados.append({
             "pregunta_id": p.id,
