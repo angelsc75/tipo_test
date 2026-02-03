@@ -155,6 +155,7 @@ Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional
     - Sé pragmático. Si la pregunta funciona bien en un contexto de examen, es válida.
     - No marques como problema distinciones técnicas que son precisamente lo que se evalúa.
     - Solo marca como inválida si hay un error factual grave o ambigüedad real.
+    - Ten en cuenta que hay preguntas que están redactadas en negativo (señale la INCORRECTA)
 
     FORMATO DE RESPUESTA (solo JSON):
     {{
