@@ -141,6 +141,12 @@ def generar_preguntas(
             detail="El tema no tiene conceptos clave. Genera los conceptos primero."
         )
     
+    # Obtener nombre del bloque
+    nombre_bloque = None
+    bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
+    if bloque:
+        nombre_bloque = bloque.nombre
+    
     # Obtener preguntas de ejemplo para este tema
     ejemplos_db = db.query(Pregunta).filter(
         Pregunta.tema_id == tema_id,
@@ -159,6 +165,7 @@ def generar_preguntas(
     preguntas_generadas = llm_service.generar_preguntas(
         titulo_tema=tema.titulo,
         conceptos=tema.conceptos_clave,
+        nombre_bloque=nombre_bloque,
         ejemplos_reales=ejemplos_reales if ejemplos_reales else None,
         num_preguntas=num_preguntas,
         num_opciones=num_opciones
@@ -171,7 +178,12 @@ def generar_preguntas(
     
     for p in preguntas_generadas:
         # Validar con Anthropic
-        validacion = llm_service.validar_pregunta(p, tema.titulo)
+        validacion = llm_service.validar_pregunta(
+            p, 
+            tema.titulo,
+            nombre_bloque=nombre_bloque,
+            ejemplos_reales=ejemplos_reales if ejemplos_reales else None
+        )
         
         # Decidir estado según validación
         if validacion.get("valida", False) and validacion.get("confianza", 0) >= 0.8:
@@ -202,9 +214,11 @@ def generar_preguntas(
     
     return {
         "tema_id": tema_id,
+        "bloque": nombre_bloque,
         "total": len(preguntas_generadas),
         "aprobadas": aprobadas,
         "pendientes_revision": pendientes,
+        "ejemplos_usados": len(ejemplos_reales),
         "resultados": resultados
     }
     
@@ -283,42 +297,6 @@ def listar_pendientes(
     
     return resultado
     
-@router.get("/preguntas/con-problemas")
-def listar_con_problemas(
-    tema_id: int = None,
-    busqueda: str = None,
-    db: Session = Depends(get_db)
-):
-    """Lista preguntas que el LLM marcó con problemas."""
-    
-    query = db.query(Pregunta).filter(Pregunta.validacion_llm.isnot(None))
-    
-    if tema_id:
-        query = query.filter(Pregunta.tema_id == tema_id)
-    
-    preguntas = query.all()
-    
-    resultado = []
-    for p in preguntas:
-        if p.validacion_llm and not p.validacion_llm.get('valida', True):
-            enunciado = p.contenido.get("enunciado", "")
-            
-            if busqueda and busqueda.lower() not in enunciado.lower():
-                continue
-            
-            resultado.append({
-                "id": p.id,
-                "tema_id": p.tema_id,
-                "enunciado": enunciado,
-                "opciones": p.contenido.get("opciones"),
-                "explicacion": p.contenido.get("explicacion"),
-                "estado": p.estado,
-                "validacion_llm": p.validacion_llm,
-                "created_at": p.created_at.isoformat()
-            })
-    
-    return resultado
-
 
 @router.get("/preguntas/activas")
 def listar_activas(db: Session = Depends(get_db)):
@@ -359,9 +337,32 @@ def validar_pregunta(
     
     tema = db.query(Tema).filter(Tema.id == pregunta.tema_id).first()
     
+    # Obtener nombre del bloque
+    nombre_bloque = None
+    if tema:
+        bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
+        if bloque:
+            nombre_bloque = bloque.nombre
+    
+    # Obtener ejemplos reales del tema
+    ejemplos_db = db.query(Pregunta).filter(
+        Pregunta.tema_id == pregunta.tema_id,
+        Pregunta.activa == True
+    ).all()
+    
+    ejemplos_reales = []
+    for ej in ejemplos_db:
+        if ej.contenido.get("es_ejemplo"):
+            ejemplos_reales.append({
+                "enunciado": ej.contenido.get("enunciado"),
+                "opciones": ej.contenido.get("opciones")
+            })
+    
     resultado = llm_service.validar_pregunta(
         pregunta=pregunta.contenido,
-        titulo_tema=tema.titulo if tema else ""
+        titulo_tema=tema.titulo if tema else "",
+        nombre_bloque=nombre_bloque,
+        ejemplos_reales=ejemplos_reales if ejemplos_reales else None
     )
     
     # Guardar resultado de validación
