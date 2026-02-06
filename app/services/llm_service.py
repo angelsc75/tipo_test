@@ -73,11 +73,48 @@ FORMATO DE RESPUESTA (solo JSON):
         self,
         titulo_tema: str,
         conceptos: List[str],
+        nombre_bloque: str = None,
         ejemplos_reales: Optional[List[dict]] = None,
         num_preguntas: int = 10,
         num_opciones: int = 4
     ) -> List[dict]:
         """Genera preguntas tipo test usando OpenAI."""
+
+        # Contexto según el bloque
+        contexto_bloque = ""
+        if nombre_bloque:
+            if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():
+                contexto_bloque = """
+    CONTEXTO DEL BLOQUE (Organización del Estado / Administración):
+    - Genera preguntas sobre derecho constitucional, administrativo y normativa española
+    - Incluye preguntas sobre artículos específicos, plazos, composición de órganos
+    - Usa terminología jurídica precisa
+    - Pregunta por leyes concretas (Ley 39/2015, Ley 40/2015, EBEP, etc.)
+    """
+            elif "tecnología" in nombre_bloque.lower() or "básica" in nombre_bloque.lower():
+                contexto_bloque = """
+    CONTEXTO DEL BLOQUE (Tecnología básica):
+    - Genera preguntas sobre hardware, software, estructuras de datos y sistemas
+    - Incluye preguntas sobre arquitecturas, componentes, formatos, estándares
+    - Los datos técnicos (capacidades, velocidades) deben ser precisos y actuales
+    - Pregunta por siglas y su significado (RAM, SSD, RAID, etc.)
+    """
+            elif "desarrollo" in nombre_bloque.lower():
+                contexto_bloque = """
+    CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
+    - Genera preguntas sobre programación, bases de datos, arquitecturas de software
+    - Incluye preguntas sobre SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
+    - El código y sintaxis en las opciones deben ser correctos
+    - Pregunta por conceptos de POO, normalización, metodologías ágiles
+    """
+            elif "sistemas" in nombre_bloque.lower() or "comunicaciones" in nombre_bloque.lower():
+                contexto_bloque = """
+    CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
+    - Genera preguntas sobre administración de sistemas, redes y seguridad
+    - Incluye preguntas sobre TCP/IP, modelo OSI, protocolos, puertos, comandos
+    - Los puertos estándar y configuraciones deben ser correctos
+    - Pregunta por seguridad, cifrado, VPN, firewalls
+    """
 
         # Construir sección de ejemplos si hay
         ejemplos_texto = ""
@@ -88,43 +125,44 @@ FORMATO DE RESPUESTA (solo JSON):
                 ejemplos_texto += f"Enunciado: {ej.get('enunciado', '')}\n"
                 ejemplos_texto += "Opciones:\n"
                 for j, op in enumerate(ej.get('opciones', [])):
-                    letra = chr(97 + j)  # a, b, c, d
+                    letra = chr(97 + j)
                     marca = " (CORRECTA)" if op.get('correcta') else ""
                     ejemplos_texto += f"  {letra}) {op.get('texto', '')}{marca}\n"
             ejemplos_texto += "\n--- FIN DE EJEMPLOS ---\n"
 
-        prompt = f"""Eres un experto en preparación de oposiciones en España, especializado en crear preguntas tipo test de alta calidad.
+        prompt = f"""Eres un experto en preparación de oposiciones en España para el cuerpo de Técnicos Auxiliares de Informática.
 
-TEMA: {titulo_tema}
+    BLOQUE: {nombre_bloque or "No especificado"}
+    TEMA: {titulo_tema}
+    {contexto_bloque}
+    CONCEPTOS CLAVE QUE DEBES CUBRIR:
+    {json.dumps(conceptos, ensure_ascii=False, indent=2)}
+    {ejemplos_texto}
+    INSTRUCCIONES:
+    1. Genera {num_preguntas} preguntas tipo test sobre el tema indicado
+    2. Cada pregunta debe tener exactamente {num_opciones} opciones
+    3. Solo UNA opción correcta por pregunta
+    4. Las opciones incorrectas deben ser plausibles y realistas, no obviamente falsas
+    5. Varía el tipo de preguntas: algunas afirmativas, algunas negativas (señale la INCORRECTA), algunas sobre datos específicos
+    6. Cada pregunta debe cubrir uno de los conceptos clave proporcionados
+    7. Si hay ejemplos, imita su estilo y nivel de dificultad
+    8. Adapta el lenguaje y tecnicismos al contexto del bloque
 
-CONCEPTOS CLAVE QUE DEBES CUBRIR:
-{json.dumps(conceptos, ensure_ascii=False, indent=2)}
-{ejemplos_texto}
-INSTRUCCIONES:
-1. Genera {num_preguntas} preguntas tipo test sobre el tema indicado
-2. Cada pregunta debe tener exactamente {num_opciones} opciones
-3. Solo UNA opción correcta por pregunta
-4. Las opciones incorrectas deben ser plausibles y realistas, no obviamente falsas
-5. Varía el tipo de preguntas: algunas afirmativas, algunas negativas (señale la INCORRECTA), algunas sobre artículos específicos
-6. Incluye preguntas sobre plazos, números, composición de órganos cuando sea relevante
-7. Cada pregunta debe cubrir uno de los conceptos clave proporcionados
-8. Si hay ejemplos, imita su estilo y nivel de dificultad
-
-FORMATO DE RESPUESTA:
-Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional:
-[
-  {{
-    "enunciado": "texto de la pregunta",
-    "opciones": [
-      {{"texto": "opción a", "correcta": false}},
-      {{"texto": "opción b", "correcta": true}},
-      {{"texto": "opción c", "correcta": false}},
-      {{"texto": "opción d", "correcta": false}}
-    ],
-    "explicacion": "breve explicación de por qué la respuesta correcta es correcta",
-    "concepto_clave": "concepto que evalúa esta pregunta"
-  }}
-]"""
+    FORMATO DE RESPUESTA:
+    Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional:
+    [
+    {{
+        "enunciado": "texto de la pregunta",
+        "opciones": [
+        {{"texto": "opción a", "correcta": false}},
+        {{"texto": "opción b", "correcta": true}},
+        {{"texto": "opción c", "correcta": false}},
+        {{"texto": "opción d", "correcta": false}}
+        ],
+        "explicacion": "breve explicación de por qué la respuesta correcta es correcta",
+        "concepto_clave": "concepto que evalúa esta pregunta"
+    }}
+    ]"""
 
         response = self.openai_client.chat.completions.create(
             model="gpt-4o",
@@ -137,7 +175,6 @@ Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional
         # Limpiar si viene con markdown
         if contenido.startswith("```"):
             lineas = contenido.split("\n")
-            # Encontrar líneas entre ``` y ```
             inicio = 1 if lineas[0].startswith("```") else 0
             fin = len(lineas) - 1 if lineas[-1] == "```" else len(lineas)
             contenido = "\n".join(lineas[inicio:fin])
@@ -153,7 +190,13 @@ Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional
         
         return preguntas
 
-    def validar_pregunta(self, pregunta: dict, titulo_tema: str) -> dict:
+    def validar_pregunta(
+        self, 
+        pregunta: dict, 
+        titulo_tema: str,
+        nombre_bloque: str = None,
+        ejemplos_reales: list = None
+    ) -> dict:
         """Valida una pregunta usando Anthropic."""
 
         # Detectar tipo de pregunta
@@ -162,15 +205,67 @@ Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional
         
         tipo_pregunta = "INCORRECTA" if es_pregunta_incorrecta else "CORRECTA"
 
-        prompt = f"""Eres un revisor experto de preguntas de oposiciones en España. Tienes amplio conocimiento de Derecho Constitucional y administrativo.
+        # Construir sección de ejemplos si hay
+        ejemplos_texto = ""
+        if ejemplos_reales and len(ejemplos_reales) > 0:
+            ejemplos_texto = """
 
-    CONTEXTO IMPORTANTE:
-    - Las preguntas son para oposiciones, donde se usa terminología jurídica precisa
-    - "Derechos fundamentales" se refiere específicamente a los arts. 15-29 CE (Sección 1ª del Capítulo II)
-    - "Derechos de los ciudadanos" son los arts. 30-38 CE (Sección 2ª)
-    - "Principios rectores" son los arts. 39-52 CE (Capítulo III)
-    - Esta distinción es clave en oposiciones y las preguntas que la evalúan son válidas
+    EJEMPLOS DE PREGUNTAS REALES DE EXÁMENES ANTERIORES:
+    Usa estos ejemplos para calibrar el nivel de detalle y exigencia esperado.
 
+    """
+            for i, ej in enumerate(ejemplos_reales[:3], 1):
+                ejemplos_texto += f"EJEMPLO {i}:\n"
+                ejemplos_texto += f"Enunciado: {ej.get('enunciado', '')}\n"
+                for j, op in enumerate(ej.get('opciones', [])):
+                    letra = chr(97 + j)
+                    marca = " (CORRECTA)" if op.get('correcta') else ""
+                    ejemplos_texto += f"  {letra}) {op.get('texto', '')}{marca}\n"
+                ejemplos_texto += "\n"
+
+        # Contexto según el bloque
+        contexto_bloque = ""
+        if nombre_bloque:
+            if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():
+                contexto_bloque = """
+    CONTEXTO DEL BLOQUE (Organización del Estado / Administración):
+    - Las preguntas son sobre derecho constitucional, administrativo y normativa española
+    - "Derechos fundamentales" = arts. 15-29 CE (Sección 1ª del Capítulo II)
+    - "Derechos de los ciudadanos" = arts. 30-38 CE (Sección 2ª)
+    - "Principios rectores" = arts. 39-52 CE (Capítulo III)
+    - Se evalúa conocimiento de leyes, artículos específicos, plazos y procedimientos
+    """
+            elif "tecnología" in nombre_bloque.lower() or "básica" in nombre_bloque.lower():
+                contexto_bloque = """
+    CONTEXTO DEL BLOQUE (Tecnología básica):
+    - Las preguntas son sobre hardware, software, estructuras de datos y sistemas
+    - Se evalúa conocimiento técnico: arquitecturas, componentes, formatos, protocolos
+    - Los datos técnicos (capacidades, velocidades, estándares) deben ser precisos
+    - Terminología técnica debe usarse correctamente
+    """
+            elif "desarrollo" in nombre_bloque.lower():
+                contexto_bloque = """
+    CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
+    - Las preguntas son sobre programación, bases de datos, arquitecturas de software
+    - Se evalúa: SQL, patrones de diseño, UML, frameworks (Java EE, .NET), desarrollo web
+    - El código y sintaxis deben ser correctos
+    - Los conceptos de POO, normalización, etc. deben ser precisos
+    """
+            elif "sistemas" in nombre_bloque.lower() or "comunicaciones" in nombre_bloque.lower():
+                contexto_bloque = """
+    CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
+    - Las preguntas son sobre administración de sistemas, redes y seguridad
+    - Se evalúa: TCP/IP, protocolos, configuración de servicios, seguridad
+    - Los puertos, comandos y configuraciones deben ser correctos
+    - Modelo OSI, direccionamiento IP, etc. deben ser precisos
+    """
+
+        prompt = f"""Eres un revisor experto de preguntas de oposiciones en España para el cuerpo de Técnicos Auxiliares de Informática.
+
+    BLOQUE: {nombre_bloque or "No especificado"}
+    TEMA: {titulo_tema}
+    {contexto_bloque}
+    {ejemplos_texto}
     ESTRUCTURA DE LA PREGUNTA:
     - Esta pregunta pide señalar la opción {tipo_pregunta}
     - HAY UNA SOLA OPCIÓN MARCADA COMO CORRECTA (la que el usuario debe elegir)
@@ -178,21 +273,20 @@ Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional
     - {"La opción marcada como correcta ES la afirmación incorrecta/falsa que el usuario debe identificar" if es_pregunta_incorrecta else "La opción marcada como correcta ES la afirmación verdadera"}
     - {"Las opciones NO marcadas son afirmaciones verdaderas que actúan como distractores" if es_pregunta_incorrecta else "Las opciones NO marcadas son afirmaciones falsas que actúan como distractores"}
 
-    PREGUNTA A EVALUAR (Tema: "{titulo_tema}"):
+    PREGUNTA A EVALUAR:
     {json.dumps(pregunta, ensure_ascii=False, indent=2)}
 
     CRITERIOS DE EVALUACIÓN:
     1. ¿El enunciado es claro para un opositor?
-    2. ¿La opción marcada como correcta es realmente la que el usuario debe elegir según el enunciado?
-    3. ¿Las opciones distractoras cumplen su función (son falsas si se pide la correcta, o verdaderas si se pide la incorrecta)?
-    4. ¿Hay errores factuales graves en la opción marcada como correcta?
-    5. ¿Podría haber más de una respuesta válida? (esto sí sería un problema)
+    2. ¿La opción marcada como correcta es realmente la que el usuario debe elegir?
+    3. ¿Hay errores factuales graves en la opción marcada como correcta?
+    4. ¿Podría haber más de una respuesta válida? (esto sí sería un problema)
+    5. ¿El nivel de detalle es similar al de los ejemplos reales?
 
     IMPORTANTE: 
     - Sé pragmático. Si la pregunta funciona bien en un contexto de examen, es válida.
-    - No marques como problema que un distractor sea incorrecto, ESO ES LO ESPERADO en preguntas que piden la opción correcta.
-    - No marques como problema que un distractor sea correcto, ESO ES LO ESPERADO en preguntas que piden la opción incorrecta.
-    - Solo marca como inválida si hay un error factual grave en LA OPCIÓN MARCADA COMO CORRECTA o ambigüedad real.
+    - No marques como problema que los distractores sean incorrectos (o correctos en preguntas de "señale la incorrecta").
+    - Solo marca como inválida si hay un error factual grave en LA OPCIÓN MARCADA COMO CORRECTA.
 
     FORMATO DE RESPUESTA (solo JSON):
     {{
