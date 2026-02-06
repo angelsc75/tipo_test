@@ -88,10 +88,9 @@ def crear_tema(tema_data: TemaCreate, db: Session = Depends(get_db)):
 @router.post("/temas/{tema_id}/conceptos")
 def generar_conceptos(
     tema_id: int,
-    num_conceptos: int = 12,
     db: Session = Depends(get_db)
 ):
-    """Genera conceptos clave para un tema usando LLM."""
+    """Analiza el título del tema y genera conceptos clave proporcionalmente."""
     
     tema = db.query(Tema).filter(Tema.id == tema_id).first()
     
@@ -101,13 +100,20 @@ def generar_conceptos(
             detail="Tema no encontrado"
         )
     
-    conceptos = llm_service.extraer_conceptos(tema.titulo, num_conceptos)
+    resultado = llm_service.extraer_conceptos(tema.titulo)
     
-    # Guardar en el tema
-    tema.conceptos_clave = conceptos
+    # Guardar solo la lista de conceptos en el tema
+    tema.conceptos_clave = resultado.get("conceptos", [])
     db.commit()
     
-    return {"tema_id": tema_id, "conceptos": conceptos}
+    return {
+        "tema_id": tema_id,
+        "titulo": tema.titulo,
+        "analisis": resultado.get("analisis"),
+        "conceptos_por_epigrafe": resultado.get("conceptos_por_epigrafe"),
+        "total_conceptos": resultado.get("total_conceptos"),
+        "conceptos": resultado.get("conceptos")
+    }
 
 
 # --- Preguntas ---
@@ -119,7 +125,7 @@ def generar_preguntas(
     num_opciones: int = 4,
     db: Session = Depends(get_db)
 ):
-    """Genera preguntas para un tema usando LLM."""
+    """Genera preguntas para un tema, las valida y aprueba automáticamente las válidas."""
     
     tema = db.query(Tema).filter(Tema.id == tema_id).first()
     
@@ -158,26 +164,50 @@ def generar_preguntas(
         num_opciones=num_opciones
     )
     
-    # Guardar como pendientes
-    preguntas_creadas = []
+    # Guardar, validar y aprobar automáticamente
+    aprobadas = 0
+    pendientes = 0
+    resultados = []
+    
     for p in preguntas_generadas:
+        # Validar con Anthropic
+        validacion = llm_service.validar_pregunta(p, tema.titulo)
+        
+        # Decidir estado según validación
+        if validacion.get("valida", False) and validacion.get("confianza", 0) >= 0.8:
+            estado = "aprobada"
+            activa = True
+            aprobadas += 1
+        else:
+            estado = "pendiente"
+            activa = False
+            pendientes += 1
+        
         pregunta = Pregunta(
             tema_id=tema_id,
             contenido=p,
-            estado="pendiente",
-            activa=False
+            estado=estado,
+            activa=activa,
+            validacion_llm=validacion
         )
         db.add(pregunta)
-        preguntas_creadas.append(p)
+        
+        resultados.append({
+            "enunciado": p.get("enunciado", "")[:50] + "...",
+            "estado": estado,
+            "validacion": validacion
+        })
     
     db.commit()
     
     return {
         "tema_id": tema_id,
-        "preguntas_generadas": len(preguntas_creadas),
-        "estado": "pendiente",
-        "mensaje": "Preguntas creadas. Pendientes de revisión."
+        "total": len(preguntas_generadas),
+        "aprobadas": aprobadas,
+        "pendientes_revision": pendientes,
+        "resultados": resultados
     }
+    
 @router.get("/preguntas/filtrar")
 def filtrar_preguntas(
     estado: str = None,
