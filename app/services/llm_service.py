@@ -11,17 +11,39 @@ class LLMService:
         self.openai_client = OpenAI(api_key=settings.openai_api_key)
         self.anthropic_client = Anthropic(api_key=settings.anthropic_api_key)
 
-    def extraer_conceptos(self, titulo_tema: str, num_conceptos: int = 12) -> List[str]:
-        """Extrae conceptos clave de un tema usando OpenAI."""
+    def extraer_conceptos(self, titulo_tema: str, num_conceptos: int = None) -> dict:
         
+        """Analiza el título del tema y extrae conceptos clave proporcionalmente."""
+    
         prompt = f"""Eres un experto en preparación de oposiciones en España.
 
-Para el siguiente tema de oposición, identifica los {num_conceptos} conceptos clave que un opositor debe dominar. 
+TÍTULO DEL TEMA:
+{titulo_tema}
 
-Tema: {titulo_tema}
+TAREA:
+1. Analiza el título e identifica los epígrafes o subtemas que contiene
+2. Para cada epígrafe, genera los conceptos clave que un opositor debe dominar
+3. Ajusta el número de conceptos según la importancia y densidad de cada epígrafe
 
-Devuelve SOLO una lista JSON con los conceptos, sin explicaciones adicionales.
-Ejemplo de formato: ["concepto 1", "concepto 2", "concepto 3"]"""
+CRITERIOS:
+- Epígrafes amplios o con muchos subapartados → más conceptos (5-8)
+- Epígrafes simples o concretos → menos conceptos (2-4)
+- Total de conceptos: entre 8 y 25 según la complejidad del tema
+
+FORMATO DE RESPUESTA (solo JSON):
+{{
+  "analisis": {{
+    "num_epigrafes": 3,
+    "epigrafes": ["Epígrafe 1", "Epígrafe 2", "Epígrafe 3"]
+  }},
+  "conceptos_por_epigrafe": {{
+    "Epígrafe 1": ["concepto 1", "concepto 2", "concepto 3"],
+    "Epígrafe 2": ["concepto 4", "concepto 5"],
+    "Epígrafe 3": ["concepto 6", "concepto 7", "concepto 8"]
+  }},
+  "total_conceptos": 8,
+  "conceptos": ["concepto 1", "concepto 2", "concepto 3", "concepto 4", "concepto 5", "concepto 6", "concepto 7", "concepto 8"]
+}}"""
 
         response = self.openai_client.chat.completions.create(
             model="gpt-4o",
@@ -35,15 +57,17 @@ Ejemplo de formato: ["concepto 1", "concepto 2", "concepto 3"]"""
         if contenido.startswith("```"):
             lineas = contenido.split("\n")
             contenido = "\n".join(lineas[1:-1])
+            if contenido.startswith("json"):
+                contenido = contenido[4:].strip()
         
         try:
-            conceptos = json.loads(contenido)
+            resultado = json.loads(contenido)
         except json.JSONDecodeError as e:
             print(f"Error parseando JSON: {e}")
             print(f"Contenido recibido: {contenido}")
             raise ValueError(f"OpenAI no devolvió JSON válido: {contenido[:100]}")
         
-        return conceptos
+        return resultado
 
     def generar_preguntas(
         self,
@@ -132,6 +156,12 @@ Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional
     def validar_pregunta(self, pregunta: dict, titulo_tema: str) -> dict:
         """Valida una pregunta usando Anthropic."""
 
+        # Detectar tipo de pregunta
+        enunciado = pregunta.get("enunciado", "").lower()
+        es_pregunta_incorrecta = "incorrecta" in enunciado or "no es" in enunciado or "no corresponde" in enunciado
+        
+        tipo_pregunta = "INCORRECTA" if es_pregunta_incorrecta else "CORRECTA"
+
         prompt = f"""Eres un revisor experto de preguntas de oposiciones en España. Tienes amplio conocimiento de Derecho Constitucional y administrativo.
 
     CONTEXTO IMPORTANTE:
@@ -141,21 +171,28 @@ Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional
     - "Principios rectores" son los arts. 39-52 CE (Capítulo III)
     - Esta distinción es clave en oposiciones y las preguntas que la evalúan son válidas
 
+    ESTRUCTURA DE LA PREGUNTA:
+    - Esta pregunta pide señalar la opción {tipo_pregunta}
+    - HAY UNA SOLA OPCIÓN MARCADA COMO CORRECTA (la que el usuario debe elegir)
+    - Las otras tres opciones son distractores
+    - {"La opción marcada como correcta ES la afirmación incorrecta/falsa que el usuario debe identificar" if es_pregunta_incorrecta else "La opción marcada como correcta ES la afirmación verdadera"}
+    - {"Las opciones NO marcadas son afirmaciones verdaderas que actúan como distractores" if es_pregunta_incorrecta else "Las opciones NO marcadas son afirmaciones falsas que actúan como distractores"}
+
     PREGUNTA A EVALUAR (Tema: "{titulo_tema}"):
     {json.dumps(pregunta, ensure_ascii=False, indent=2)}
 
     CRITERIOS DE EVALUACIÓN:
     1. ¿El enunciado es claro para un opositor?
-    2. ¿La respuesta correcta es jurídicamente correcta?
-    3. ¿Las opciones incorrectas son claramente incorrectas?
-    4. ¿Hay errores factuales graves (artículos mal citados, datos incorrectos)?
-    5. ¿Podría haber más de una respuesta correcta? (esto sí sería un problema)
+    2. ¿La opción marcada como correcta es realmente la que el usuario debe elegir según el enunciado?
+    3. ¿Las opciones distractoras cumplen su función (son falsas si se pide la correcta, o verdaderas si se pide la incorrecta)?
+    4. ¿Hay errores factuales graves en la opción marcada como correcta?
+    5. ¿Podría haber más de una respuesta válida? (esto sí sería un problema)
 
     IMPORTANTE: 
     - Sé pragmático. Si la pregunta funciona bien en un contexto de examen, es válida.
-    - No marques como problema distinciones técnicas que son precisamente lo que se evalúa.
-    - Solo marca como inválida si hay un error factual grave o ambigüedad real.
-    - Ten en cuenta que hay preguntas que están redactadas en negativo (señale la INCORRECTA)
+    - No marques como problema que un distractor sea incorrecto, ESO ES LO ESPERADO en preguntas que piden la opción correcta.
+    - No marques como problema que un distractor sea correcto, ESO ES LO ESPERADO en preguntas que piden la opción incorrecta.
+    - Solo marca como inválida si hay un error factual grave en LA OPCIÓN MARCADA COMO CORRECTA o ambigüedad real.
 
     FORMATO DE RESPUESTA (solo JSON):
     {{
