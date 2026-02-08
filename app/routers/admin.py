@@ -41,7 +41,49 @@ def listar_temarios(db: Session = Depends(get_db)):
         {"id": t.id, "nombre": t.nombre, "descripcion": t.descripcion}
         for t in temarios
     ]
-
+@router.get("/tema")
+def buscar_tema(
+    temario_id: int,
+    bloque_num: int,
+    tema_num: int,
+    db: Session = Depends(get_db)
+):
+    """Busca un tema por temario, número de bloque y número de tema."""
+    
+    bloque = db.query(Bloque).filter(
+        Bloque.temario_id == temario_id,
+        Bloque.numero == bloque_num
+    ).first()
+    
+    if not bloque:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Bloque {bloque_num} no encontrado en temario {temario_id}"
+        )
+    
+    tema = db.query(Tema).filter(
+        Tema.bloque_id == bloque.id,
+        Tema.numero == tema_num
+    ).first()
+    
+    if not tema:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Tema {tema_num} no encontrado en bloque {bloque_num}"
+        )
+    
+    # Obtener nombre del temario
+    temario = db.query(Temario).filter(Temario.id == temario_id).first()
+    
+    return {
+        "tema_id": tema.id,
+        "temario": temario.nombre if temario else None,
+        "bloque_num": bloque.numero,
+        "bloque_nombre": bloque.nombre,
+        "tema_num": tema.numero,
+        "titulo": tema.titulo,
+        "conceptos_clave": tema.conceptos_clave
+    }
 
 # --- Bloques ---
 
@@ -159,12 +201,14 @@ def generar_preguntas(
     # Obtener bloque y temario
     bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
     nombre_bloque = bloque.nombre if bloque else None
-    
     nombre_temario = None
     if bloque:
         temario = db.query(Temario).filter(Temario.id == bloque.temario_id).first()
         nombre_temario = temario.nombre if temario else None
-    
+    # Obtener temario_id
+    temario_id = None
+    if bloque:
+        temario_id = bloque.temario_id
     # Obtener preguntas de ejemplo para este tema
     ejemplos_db = db.query(Pregunta).filter(
         Pregunta.tema_id == tema_id,
@@ -216,6 +260,7 @@ def generar_preguntas(
             pendientes += 1
         
         pregunta = Pregunta(
+            temario_id=temario_id,
             tema_id=tema_id,
             contenido=p,
             estado=estado,
@@ -246,16 +291,20 @@ def generar_preguntas(
 @router.get("/preguntas/filtrar")
 def filtrar_preguntas(
     estado: str = None,
+    temario_id: int = None,
     tema_id: int = None,
     busqueda: str = None,
     db: Session = Depends(get_db)
 ):
-    """Filtra preguntas por estado, tema y/o texto."""
+    """Filtra preguntas por estado, temario, tema y/o texto."""
     
     query = db.query(Pregunta)
     
     if estado:
         query = query.filter(Pregunta.estado == estado)
+    
+    if temario_id:
+        query = query.filter(Pregunta.temario_id == temario_id)
     
     if tema_id:
         query = query.filter(Pregunta.tema_id == tema_id)
@@ -266,12 +315,12 @@ def filtrar_preguntas(
     for p in preguntas:
         enunciado = p.contenido.get("enunciado", "")
         
-        # Filtrar por búsqueda si hay
         if busqueda and busqueda.lower() not in enunciado.lower():
             continue
         
         resultado.append({
             "id": p.id,
+            "temario_id": p.temario_id,
             "tema_id": p.tema_id,
             "enunciado": enunciado,
             "opciones": p.contenido.get("opciones"),
