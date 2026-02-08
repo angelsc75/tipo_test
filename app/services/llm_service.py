@@ -15,7 +15,9 @@ class LLMService:
         """Analiza el título del tema y extrae conceptos clave proporcionalmente."""
         
         # Contexto según temario y bloque
+        
         contexto = ""
+        
         if nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
             contexto = """
     CONTEXTO DEL TEMARIO (Auxiliar Administrativo del Estado):
@@ -23,8 +25,18 @@ class LLMService:
     - Preguntas más directas y menos técnicas que Técnico Auxiliar Informático
     - Enfoque práctico en procedimientos administrativos y ofimática
     """
-            if nombre_bloque and "ofimática" in nombre_bloque.lower():
+            if nombre_bloque and "organización" in nombre_bloque.lower():
                 contexto += """
+    CONTEXTO DEL BLOQUE (Organización pública):
+    - Preguntas sobre Constitución, instituciones, procedimiento administrativo
+    - Incluir artículos y plazos pero sin excesivo detalle técnico
+    - Enfoque en lo más preguntado en exámenes: plazos, composición órganos, competencias
+    - "Derechos fundamentales" = arts. 15-29 CE
+    - "Derechos de los ciudadanos" = arts. 30-38 CE
+    """
+            elif nombre_bloque and "ofimática" in nombre_bloque.lower():
+                contexto += """
+    CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
     - Este bloque se centra en: atención al ciudadano, documentos/archivos, y herramientas Office 365
     - Para temas de Office (Word, Excel, Access, Outlook): enfócate en funciones prácticas de uso diario
     - No profundizar en aspectos técnicos avanzados
@@ -35,6 +47,37 @@ class LLMService:
     - Oposiciones de nivel C1 (técnico)
     - Preguntas más técnicas y detalladas
     - Requiere conocimiento profundo de tecnología y normativa
+    """
+            if nombre_bloque and "organización" in nombre_bloque.lower():
+                contexto += """
+    CONTEXTO DEL BLOQUE (Organización del Estado y Administración electrónica):
+    - Preguntas sobre derecho constitucional, administrativo y normativa española
+    - Incluir artículos específicos, plazos, composición de órganos
+    - "Derechos fundamentales" = arts. 15-29 CE (Sección 1ª del Capítulo II)
+    - "Derechos de los ciudadanos" = arts. 30-38 CE (Sección 2ª)
+    - "Principios rectores" = arts. 39-52 CE (Capítulo III)
+    - Incluir normativa de administración electrónica (Ley 39/2015, Ley 40/2015, ENS, ENI)
+    """
+            elif "tecnología básica" in nombre_bloque.lower():
+                contexto += """
+    CONTEXTO DEL BLOQUE (Tecnología básica):
+    - Hardware, software, estructuras de datos y sistemas
+    - Arquitecturas, componentes, formatos, estándares
+    - Datos técnicos precisos (capacidades, velocidades)
+    """
+            elif "desarrollo de sistemas" in nombre_bloque.lower():
+                contexto += """
+    CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
+    - Programación, bases de datos, arquitecturas de software
+    - SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
+    - Conceptos de POO, normalización, metodologías ágiles
+    """
+            elif "sistemas y comunicaciones" in nombre_bloque.lower():
+                contexto += """
+    CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
+    - Administración de sistemas, redes y seguridad
+    - TCP/IP, modelo OSI, protocolos, puertos, comandos
+    - Seguridad, cifrado, VPN, firewalls
     """
 
         prompt = f"""Eres un experto en preparación de oposiciones en España.
