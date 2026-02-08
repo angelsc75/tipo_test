@@ -156,22 +156,22 @@ class LLMService:
     - Los datos técnicos (capacidades, velocidades) deben ser precisos y actuales
     - Preguntar por siglas y su significado (RAM, SSD, RAID, etc.)
     """
-                elif "desarrollo" in nombre_bloque.lower():
+                elif "desarrollo de sistemas" in nombre_bloque.lower():
                     contexto_bloque = """
-    CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
-    - Preguntas sobre programación, bases de datos, arquitecturas de software
-    - Incluir preguntas sobre SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
-    - El código y sintaxis en las opciones deben ser correctos
-    - Preguntar por conceptos de POO, normalización, metodologías ágiles
-    """
-                elif "sistemas" in nombre_bloque.lower() or "comunicaciones" in nombre_bloque.lower():
+                CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
+                - Preguntas sobre programación, bases de datos, arquitecturas de software
+                - Incluir preguntas sobre SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
+                - El código y sintaxis en las opciones deben ser correctos
+                - Preguntar por conceptos de POO, normalización, metodologías ágiles
+                """
+                elif "sistemas y comunicaciones" in nombre_bloque.lower():
                     contexto_bloque = """
-    CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
-    - Preguntas sobre administración de sistemas, redes y seguridad
-    - Incluir preguntas sobre TCP/IP, modelo OSI, protocolos, puertos, comandos
-    - Los puertos estándar y configuraciones deben ser correctos
-    - Preguntar por seguridad, cifrado, VPN, firewalls
-    """
+                CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
+                - Preguntas sobre administración de sistemas, redes y seguridad
+                - Incluir preguntas sobre TCP/IP, modelo OSI, protocolos, puertos, comandos
+                - Los puertos estándar y configuraciones deben ser correctos
+                - Preguntar por seguridad, cifrado, VPN, firewalls
+                """
 
         # Construir sección de ejemplos si hay
         ejemplos_texto = ""
@@ -316,18 +316,22 @@ class LLMService:
     - Preguntas sobre hardware, software, estructuras de datos y sistemas
     - Los datos técnicos deben ser precisos
     """
-                elif "desarrollo" in nombre_bloque.lower():
+                elif "desarrollo de sistemas" in nombre_bloque.lower():
                     contexto_bloque = """
-    CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
-    - Preguntas sobre programación, bases de datos, arquitecturas
-    - El código y sintaxis deben ser correctos
-    """
-                elif "sistemas" in nombre_bloque.lower() or "comunicaciones" in nombre_bloque.lower():
+                CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
+                - Preguntas sobre programación, bases de datos, arquitecturas de software
+                - Incluir preguntas sobre SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
+                - El código y sintaxis en las opciones deben ser correctos
+                - Preguntar por conceptos de POO, normalización, metodologías ágiles
+                """
+                elif "sistemas y comunicaciones" in nombre_bloque.lower():
                     contexto_bloque = """
-    CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
-    - Preguntas sobre administración de sistemas, redes y seguridad
-    - Puertos y configuraciones deben ser correctos
-    """
+                CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
+                - Preguntas sobre administración de sistemas, redes y seguridad
+                - Incluir preguntas sobre TCP/IP, modelo OSI, protocolos, puertos, comandos
+                - Los puertos estándar y configuraciones deben ser correctos
+                - Preguntar por seguridad, cifrado, VPN, firewalls
+                """
 
         prompt = f"""Eres un revisor experto de preguntas de oposiciones en España.
 
