@@ -10,13 +10,15 @@ class Pregunta(Base):
     __tablename__ = "preguntas"
 
     id = Column(Integer, primary_key=True, index=True)
+    temario_id = Column(Integer, ForeignKey("temarios.id"), nullable=True)
     tema_id = Column(Integer, ForeignKey("temas.id"), nullable=False)
     contenido = Column(JSONB, nullable=False)
-    estado = Column(String, default="pendiente")  # pendiente, aprobada, rechazada
-    validacion_llm = Column(JSONB, nullable=True)  # resultado de la validación
-    activa = Column(Boolean, default=False)  # solo True si estado = aprobada
+    estado = Column(String, default="pendiente")
+    validacion_llm = Column(JSONB, nullable=True)
+    activa = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+    temario = relationship("Temario")
     tema = relationship("Tema", back_populates="preguntas")
     respuestas = relationship("Respuesta", back_populates="pregunta")
     reportes = relationship("Reporte", back_populates="pregunta")
@@ -29,7 +31,7 @@ class Reporte(Base):
     pregunta_id = Column(Integer, ForeignKey("preguntas.id"), nullable=False)
     usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
     comentario = Column(String, nullable=True)
-    estado = Column(String, default="pendiente")  # pendiente, revisado, resuelto
+    estado = Column(String, default="pendiente")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     pregunta = relationship("Pregunta", back_populates="reportes")
