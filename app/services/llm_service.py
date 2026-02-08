@@ -11,39 +11,62 @@ class LLMService:
         self.openai_client = OpenAI(api_key=settings.openai_api_key)
         self.anthropic_client = Anthropic(api_key=settings.anthropic_api_key)
 
-    def extraer_conceptos(self, titulo_tema: str, num_conceptos: int = None) -> dict:
-        
+    def extraer_conceptos(self, titulo_tema: str, nombre_bloque: str = None, nombre_temario: str = None) -> dict:
         """Analiza el título del tema y extrae conceptos clave proporcionalmente."""
-    
+        
+        # Contexto según temario y bloque
+        contexto = ""
+        if nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
+            contexto = """
+    CONTEXTO DEL TEMARIO (Auxiliar Administrativo del Estado):
+    - Oposiciones de nivel C2 (grupo más básico)
+    - Preguntas más directas y menos técnicas que Técnico Auxiliar Informático
+    - Enfoque práctico en procedimientos administrativos y ofimática
+    """
+            if nombre_bloque and "ofimática" in nombre_bloque.lower():
+                contexto += """
+    - Este bloque se centra en: atención al ciudadano, documentos/archivos, y herramientas Office 365
+    - Para temas de Office (Word, Excel, Access, Outlook): enfócate en funciones prácticas de uso diario
+    - No profundizar en aspectos técnicos avanzados
+    """
+        elif nombre_temario and "técnico" in nombre_temario.lower():
+            contexto = """
+    CONTEXTO DEL TEMARIO (Técnico Auxiliar de Informática):
+    - Oposiciones de nivel C1 (técnico)
+    - Preguntas más técnicas y detalladas
+    - Requiere conocimiento profundo de tecnología y normativa
+    """
+
         prompt = f"""Eres un experto en preparación de oposiciones en España.
 
-TÍTULO DEL TEMA:
-{titulo_tema}
+    TEMARIO: {nombre_temario or "No especificado"}
+    BLOQUE: {nombre_bloque or "No especificado"}
+    TÍTULO DEL TEMA: {titulo_tema}
+    {contexto}
+    TAREA:
+    1. Analiza el título e identifica los epígrafes o subtemas que contiene
+    2. Para cada epígrafe, genera los conceptos clave que un opositor debe dominar
+    3. Ajusta el número de conceptos según la importancia y densidad de cada epígrafe
 
-TAREA:
-1. Analiza el título e identifica los epígrafes o subtemas que contiene
-2. Para cada epígrafe, genera los conceptos clave que un opositor debe dominar
-3. Ajusta el número de conceptos según la importancia y densidad de cada epígrafe
+    CRITERIOS:
+    - Epígrafes amplios o con muchos subapartados → más conceptos (5-8)
+    - Epígrafes simples o concretos → menos conceptos (2-4)
+    - Total de conceptos: entre 8 y 25 según la complejidad del tema
 
-CRITERIOS:
-- Epígrafes amplios o con muchos subapartados → más conceptos (5-8)
-- Epígrafes simples o concretos → menos conceptos (2-4)
-- Total de conceptos: entre 8 y 25 según la complejidad del tema
-
-FORMATO DE RESPUESTA (solo JSON):
-{{
-  "analisis": {{
-    "num_epigrafes": 3,
-    "epigrafes": ["Epígrafe 1", "Epígrafe 2", "Epígrafe 3"]
-  }},
-  "conceptos_por_epigrafe": {{
-    "Epígrafe 1": ["concepto 1", "concepto 2", "concepto 3"],
-    "Epígrafe 2": ["concepto 4", "concepto 5"],
-    "Epígrafe 3": ["concepto 6", "concepto 7", "concepto 8"]
-  }},
-  "total_conceptos": 8,
-  "conceptos": ["concepto 1", "concepto 2", "concepto 3", "concepto 4", "concepto 5", "concepto 6", "concepto 7", "concepto 8"]
-}}"""
+    FORMATO DE RESPUESTA (solo JSON):
+    {{
+    "analisis": {{
+        "num_epigrafes": 3,
+        "epigrafes": ["Epígrafe 1", "Epígrafe 2", "Epígrafe 3"]
+    }},
+    "conceptos_por_epigrafe": {{
+        "Epígrafe 1": ["concepto 1", "concepto 2", "concepto 3"],
+        "Epígrafe 2": ["concepto 4", "concepto 5"],
+        "Epígrafe 3": ["concepto 6", "concepto 7", "concepto 8"]
+    }},
+    "total_conceptos": 8,
+    "conceptos": ["concepto 1", "concepto 2", "concepto 3", "concepto 4", "concepto 5", "concepto 6", "concepto 7", "concepto 8"]
+    }}"""
 
         response = self.openai_client.chat.completions.create(
             model="gpt-4o",
@@ -74,46 +97,80 @@ FORMATO DE RESPUESTA (solo JSON):
         titulo_tema: str,
         conceptos: List[str],
         nombre_bloque: str = None,
+        nombre_temario: str = None,
         ejemplos_reales: Optional[List[dict]] = None,
         num_preguntas: int = 10,
         num_opciones: int = 4
     ) -> List[dict]:
         """Genera preguntas tipo test usando OpenAI."""
 
-        # Contexto según el bloque
+        # Contexto según temario y bloque
         contexto_bloque = ""
-        if nombre_bloque:
-            if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():
-                contexto_bloque = """
+        
+        # Detectar si es Auxiliar Administrativo
+        es_aux_admin = nombre_temario and "auxiliar administrativo" in nombre_temario.lower()
+        
+        if es_aux_admin:
+            contexto_bloque = """
+    CONTEXTO DEL TEMARIO (Auxiliar Administrativo - Nivel C2):
+    - Las preguntas deben ser directas y claras
+    - Nivel de dificultad medio (no excesivamente técnico)
+    - Enfoque práctico en procedimientos y uso de herramientas
+    """
+            if nombre_bloque and "organización" in nombre_bloque.lower():
+                contexto_bloque += """
+    CONTEXTO DEL BLOQUE (Organización pública):
+    - Preguntas sobre Constitución, instituciones, procedimiento administrativo
+    - Incluir artículos y plazos pero sin excesivo detalle
+    - Enfocarse en lo más preguntado en exámenes anteriores
+    """
+            elif nombre_bloque and "ofimática" in nombre_bloque.lower():
+                contexto_bloque += """
+    CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
+    - Para temas de atención al ciudadano: protocolos, derechos, accesibilidad
+    - Para temas de archivo y documentos: tipos, clasificación, conservación
+    - Para temas de Office 365 (Word, Excel, Access, Outlook):
+    * Funciones de menús y barras de herramientas
+    * Atajos de teclado comunes
+    * Formatos de archivo
+    * Operaciones básicas y frecuentes
+    * NO preguntar por funciones muy avanzadas o poco usadas
+    - Para Internet: navegadores, protocolos básicos, seguridad elemental
+    """
+        else:
+            # Es TAI (Técnico Auxiliar de Informática)
+            if nombre_bloque:
+                if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():
+                    contexto_bloque = """
     CONTEXTO DEL BLOQUE (Organización del Estado / Administración):
-    - Genera preguntas sobre derecho constitucional, administrativo y normativa española
-    - Incluye preguntas sobre artículos específicos, plazos, composición de órganos
-    - Usa terminología jurídica precisa
-    - Pregunta por leyes concretas (Ley 39/2015, Ley 40/2015, EBEP, etc.)
+    - Preguntas sobre derecho constitucional, administrativo y normativa española
+    - Incluir preguntas sobre artículos específicos, plazos, composición de órganos
+    - Usar terminología jurídica precisa
+    - Preguntar por leyes concretas (Ley 39/2015, Ley 40/2015, EBEP, etc.)
     """
-            elif "tecnología" in nombre_bloque.lower() or "básica" in nombre_bloque.lower():
-                contexto_bloque = """
+                elif "tecnología" in nombre_bloque.lower() or "básica" in nombre_bloque.lower():
+                    contexto_bloque = """
     CONTEXTO DEL BLOQUE (Tecnología básica):
-    - Genera preguntas sobre hardware, software, estructuras de datos y sistemas
-    - Incluye preguntas sobre arquitecturas, componentes, formatos, estándares
+    - Preguntas sobre hardware, software, estructuras de datos y sistemas
+    - Incluir preguntas sobre arquitecturas, componentes, formatos, estándares
     - Los datos técnicos (capacidades, velocidades) deben ser precisos y actuales
-    - Pregunta por siglas y su significado (RAM, SSD, RAID, etc.)
+    - Preguntar por siglas y su significado (RAM, SSD, RAID, etc.)
     """
-            elif "desarrollo" in nombre_bloque.lower():
-                contexto_bloque = """
+                elif "desarrollo" in nombre_bloque.lower():
+                    contexto_bloque = """
     CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
-    - Genera preguntas sobre programación, bases de datos, arquitecturas de software
-    - Incluye preguntas sobre SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
+    - Preguntas sobre programación, bases de datos, arquitecturas de software
+    - Incluir preguntas sobre SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
     - El código y sintaxis en las opciones deben ser correctos
-    - Pregunta por conceptos de POO, normalización, metodologías ágiles
+    - Preguntar por conceptos de POO, normalización, metodologías ágiles
     """
-            elif "sistemas" in nombre_bloque.lower() or "comunicaciones" in nombre_bloque.lower():
-                contexto_bloque = """
+                elif "sistemas" in nombre_bloque.lower() or "comunicaciones" in nombre_bloque.lower():
+                    contexto_bloque = """
     CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
-    - Genera preguntas sobre administración de sistemas, redes y seguridad
-    - Incluye preguntas sobre TCP/IP, modelo OSI, protocolos, puertos, comandos
+    - Preguntas sobre administración de sistemas, redes y seguridad
+    - Incluir preguntas sobre TCP/IP, modelo OSI, protocolos, puertos, comandos
     - Los puertos estándar y configuraciones deben ser correctos
-    - Pregunta por seguridad, cifrado, VPN, firewalls
+    - Preguntar por seguridad, cifrado, VPN, firewalls
     """
 
         # Construir sección de ejemplos si hay
@@ -130,8 +187,9 @@ FORMATO DE RESPUESTA (solo JSON):
                     ejemplos_texto += f"  {letra}) {op.get('texto', '')}{marca}\n"
             ejemplos_texto += "\n--- FIN DE EJEMPLOS ---\n"
 
-        prompt = f"""Eres un experto en preparación de oposiciones en España para el cuerpo de Técnicos Auxiliares de Informática.
+        prompt = f"""Eres un experto en preparación de oposiciones en España.
 
+    TEMARIO: {nombre_temario or "No especificado"}
     BLOQUE: {nombre_bloque or "No especificado"}
     TEMA: {titulo_tema}
     {contexto_bloque}
@@ -146,7 +204,7 @@ FORMATO DE RESPUESTA (solo JSON):
     5. Varía el tipo de preguntas: algunas afirmativas, algunas negativas (señale la INCORRECTA), algunas sobre datos específicos
     6. Cada pregunta debe cubrir uno de los conceptos clave proporcionados
     7. Si hay ejemplos, imita su estilo y nivel de dificultad
-    8. Adapta el lenguaje y tecnicismos al contexto del bloque
+    8. Adapta el lenguaje y dificultad al nivel del temario
 
     FORMATO DE RESPUESTA:
     Devuelve SOLO un array JSON válido con este formato exacto, sin texto adicional:
@@ -195,6 +253,7 @@ FORMATO DE RESPUESTA (solo JSON):
         pregunta: dict, 
         titulo_tema: str,
         nombre_bloque: str = None,
+        nombre_temario: str = None,
         ejemplos_reales: list = None
     ) -> dict:
         """Valida una pregunta usando Anthropic."""
@@ -223,45 +282,56 @@ FORMATO DE RESPUESTA (solo JSON):
                     ejemplos_texto += f"  {letra}) {op.get('texto', '')}{marca}\n"
                 ejemplos_texto += "\n"
 
-        # Contexto según el bloque
+        # Contexto según temario y bloque
         contexto_bloque = ""
-        if nombre_bloque:
-            if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():
-                contexto_bloque = """
+        es_aux_admin = nombre_temario and "auxiliar administrativo" in nombre_temario.lower()
+        
+        if es_aux_admin:
+            contexto_bloque = """
+    CONTEXTO DEL TEMARIO (Auxiliar Administrativo - Nivel C2):
+    - Las preguntas deben ser directas y de dificultad media
+    - No exigir detalles excesivamente técnicos
+    - Enfoque práctico
+    """
+            if nombre_bloque and "ofimática" in nombre_bloque.lower():
+                contexto_bloque += """
+    CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
+    - Para Office 365: validar funciones comunes, no las muy avanzadas
+    - Para atención al ciudadano: protocolos y derechos básicos
+    - Para archivos: clasificación y ordenación estándar
+    """
+        else:
+            if nombre_bloque:
+                if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():
+                    contexto_bloque = """
     CONTEXTO DEL BLOQUE (Organización del Estado / Administración):
     - Las preguntas son sobre derecho constitucional, administrativo y normativa española
     - "Derechos fundamentales" = arts. 15-29 CE (Sección 1ª del Capítulo II)
     - "Derechos de los ciudadanos" = arts. 30-38 CE (Sección 2ª)
     - "Principios rectores" = arts. 39-52 CE (Capítulo III)
-    - Se evalúa conocimiento de leyes, artículos específicos, plazos y procedimientos
     """
-            elif "tecnología" in nombre_bloque.lower() or "básica" in nombre_bloque.lower():
-                contexto_bloque = """
+                elif "tecnología" in nombre_bloque.lower() or "básica" in nombre_bloque.lower():
+                    contexto_bloque = """
     CONTEXTO DEL BLOQUE (Tecnología básica):
-    - Las preguntas son sobre hardware, software, estructuras de datos y sistemas
-    - Se evalúa conocimiento técnico: arquitecturas, componentes, formatos, protocolos
-    - Los datos técnicos (capacidades, velocidades, estándares) deben ser precisos
-    - Terminología técnica debe usarse correctamente
+    - Preguntas sobre hardware, software, estructuras de datos y sistemas
+    - Los datos técnicos deben ser precisos
     """
-            elif "desarrollo" in nombre_bloque.lower():
-                contexto_bloque = """
+                elif "desarrollo" in nombre_bloque.lower():
+                    contexto_bloque = """
     CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
-    - Las preguntas son sobre programación, bases de datos, arquitecturas de software
-    - Se evalúa: SQL, patrones de diseño, UML, frameworks (Java EE, .NET), desarrollo web
+    - Preguntas sobre programación, bases de datos, arquitecturas
     - El código y sintaxis deben ser correctos
-    - Los conceptos de POO, normalización, etc. deben ser precisos
     """
-            elif "sistemas" in nombre_bloque.lower() or "comunicaciones" in nombre_bloque.lower():
-                contexto_bloque = """
+                elif "sistemas" in nombre_bloque.lower() or "comunicaciones" in nombre_bloque.lower():
+                    contexto_bloque = """
     CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
-    - Las preguntas son sobre administración de sistemas, redes y seguridad
-    - Se evalúa: TCP/IP, protocolos, configuración de servicios, seguridad
-    - Los puertos, comandos y configuraciones deben ser correctos
-    - Modelo OSI, direccionamiento IP, etc. deben ser precisos
+    - Preguntas sobre administración de sistemas, redes y seguridad
+    - Puertos y configuraciones deben ser correctos
     """
 
-        prompt = f"""Eres un revisor experto de preguntas de oposiciones en España para el cuerpo de Técnicos Auxiliares de Informática.
+        prompt = f"""Eres un revisor experto de preguntas de oposiciones en España.
 
+    TEMARIO: {nombre_temario or "No especificado"}
     BLOQUE: {nombre_bloque or "No especificado"}
     TEMA: {titulo_tema}
     {contexto_bloque}
@@ -281,7 +351,7 @@ FORMATO DE RESPUESTA (solo JSON):
     2. ¿La opción marcada como correcta es realmente la que el usuario debe elegir?
     3. ¿Hay errores factuales graves en la opción marcada como correcta?
     4. ¿Podría haber más de una respuesta válida? (esto sí sería un problema)
-    5. ¿El nivel de detalle es similar al de los ejemplos reales?
+    5. ¿El nivel de detalle es apropiado para el nivel del temario?
 
     IMPORTANTE: 
     - Sé pragmático. Si la pregunta funciona bien en un contexto de examen, es válida.
