@@ -100,7 +100,20 @@ def generar_conceptos(
             detail="Tema no encontrado"
         )
     
-    resultado = llm_service.extraer_conceptos(tema.titulo)
+    # Obtener bloque y temario
+    bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
+    nombre_bloque = bloque.nombre if bloque else None
+    
+    nombre_temario = None
+    if bloque:
+        temario = db.query(Temario).filter(Temario.id == bloque.temario_id).first()
+        nombre_temario = temario.nombre if temario else None
+    
+    resultado = llm_service.extraer_conceptos(
+        tema.titulo,
+        nombre_bloque=nombre_bloque,
+        nombre_temario=nombre_temario
+    )
     
     # Guardar solo la lista de conceptos en el tema
     tema.conceptos_clave = resultado.get("conceptos", [])
@@ -109,6 +122,8 @@ def generar_conceptos(
     return {
         "tema_id": tema_id,
         "titulo": tema.titulo,
+        "temario": nombre_temario,
+        "bloque": nombre_bloque,
         "analisis": resultado.get("analisis"),
         "conceptos_por_epigrafe": resultado.get("conceptos_por_epigrafe"),
         "total_conceptos": resultado.get("total_conceptos"),
@@ -141,11 +156,14 @@ def generar_preguntas(
             detail="El tema no tiene conceptos clave. Genera los conceptos primero."
         )
     
-    # Obtener nombre del bloque
-    nombre_bloque = None
+    # Obtener bloque y temario
     bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
+    nombre_bloque = bloque.nombre if bloque else None
+    
+    nombre_temario = None
     if bloque:
-        nombre_bloque = bloque.nombre
+        temario = db.query(Temario).filter(Temario.id == bloque.temario_id).first()
+        nombre_temario = temario.nombre if temario else None
     
     # Obtener preguntas de ejemplo para este tema
     ejemplos_db = db.query(Pregunta).filter(
@@ -166,6 +184,7 @@ def generar_preguntas(
         titulo_tema=tema.titulo,
         conceptos=tema.conceptos_clave,
         nombre_bloque=nombre_bloque,
+        nombre_temario=nombre_temario,
         ejemplos_reales=ejemplos_reales if ejemplos_reales else None,
         num_preguntas=num_preguntas,
         num_opciones=num_opciones
@@ -179,9 +198,10 @@ def generar_preguntas(
     for p in preguntas_generadas:
         # Validar con Anthropic
         validacion = llm_service.validar_pregunta(
-            p, 
-            tema.titulo,
+            pregunta=p,
+            titulo_tema=tema.titulo,
             nombre_bloque=nombre_bloque,
+            nombre_temario=nombre_temario,
             ejemplos_reales=ejemplos_reales if ejemplos_reales else None
         )
         
@@ -214,6 +234,7 @@ def generar_preguntas(
     
     return {
         "tema_id": tema_id,
+        "temario": nombre_temario,
         "bloque": nombre_bloque,
         "total": len(preguntas_generadas),
         "aprobadas": aprobadas,
@@ -337,31 +358,37 @@ def validar_pregunta(
     
     tema = db.query(Tema).filter(Tema.id == pregunta.tema_id).first()
     
-    # Obtener nombre del bloque
+    # Obtener bloque y temario
     nombre_bloque = None
+    nombre_temario = None
     if tema:
         bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
         if bloque:
             nombre_bloque = bloque.nombre
+            temario = db.query(Temario).filter(Temario.id == bloque.temario_id).first()
+            if temario:
+                nombre_temario = temario.nombre
     
     # Obtener ejemplos reales del tema
-    ejemplos_db = db.query(Pregunta).filter(
-        Pregunta.tema_id == pregunta.tema_id,
-        Pregunta.activa == True
-    ).all()
-    
     ejemplos_reales = []
-    for ej in ejemplos_db:
-        if ej.contenido.get("es_ejemplo"):
-            ejemplos_reales.append({
-                "enunciado": ej.contenido.get("enunciado"),
-                "opciones": ej.contenido.get("opciones")
-            })
+    if tema:
+        ejemplos_db = db.query(Pregunta).filter(
+            Pregunta.tema_id == tema.id,
+            Pregunta.activa == True
+        ).all()
+        
+        for ej in ejemplos_db:
+            if ej.contenido.get("es_ejemplo"):
+                ejemplos_reales.append({
+                    "enunciado": ej.contenido.get("enunciado"),
+                    "opciones": ej.contenido.get("opciones")
+                })
     
     resultado = llm_service.validar_pregunta(
         pregunta=pregunta.contenido,
         titulo_tema=tema.titulo if tema else "",
         nombre_bloque=nombre_bloque,
+        nombre_temario=nombre_temario,
         ejemplos_reales=ejemplos_reales if ejemplos_reales else None
     )
     
@@ -371,6 +398,8 @@ def validar_pregunta(
     
     return {
         "pregunta_id": pregunta_id,
+        "temario": nombre_temario,
+        "bloque": nombre_bloque,
         "validacion": resultado
     }
 
@@ -390,6 +419,29 @@ def validar_todas_preguntas(
             detail="Tema no encontrado"
         )
     
+    # Obtener bloque y temario
+    bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
+    nombre_bloque = bloque.nombre if bloque else None
+    
+    nombre_temario = None
+    if bloque:
+        temario = db.query(Temario).filter(Temario.id == bloque.temario_id).first()
+        nombre_temario = temario.nombre if temario else None
+    
+    # Obtener ejemplos reales del tema
+    ejemplos_db = db.query(Pregunta).filter(
+        Pregunta.tema_id == tema_id,
+        Pregunta.activa == True
+    ).all()
+    
+    ejemplos_reales = []
+    for ej in ejemplos_db:
+        if ej.contenido.get("es_ejemplo"):
+            ejemplos_reales.append({
+                "enunciado": ej.contenido.get("enunciado"),
+                "opciones": ej.contenido.get("opciones")
+            })
+    
     # Validar preguntas pendientes (sin validación previa)
     preguntas = db.query(Pregunta).filter(
         Pregunta.tema_id == tema_id,
@@ -408,7 +460,13 @@ def validar_todas_preguntas(
     
     resultados = []
     for p in preguntas:
-        validacion = llm_service.validar_pregunta(p.contenido, tema.titulo)
+        validacion = llm_service.validar_pregunta(
+            pregunta=p.contenido,
+            titulo_tema=tema.titulo,
+            nombre_bloque=nombre_bloque,
+            nombre_temario=nombre_temario,
+            ejemplos_reales=ejemplos_reales if ejemplos_reales else None
+        )
         
         # Guardar resultado
         p.validacion_llm = validacion
@@ -425,6 +483,8 @@ def validar_todas_preguntas(
     
     return {
         "tema_id": tema_id,
+        "temario": nombre_temario,
+        "bloque": nombre_bloque,
         "total": len(resultados),
         "validas": sum(1 for r in resultados if r["valida"]),
         "resultados": resultados
