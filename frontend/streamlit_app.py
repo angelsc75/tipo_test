@@ -684,33 +684,45 @@ def pagina_admin_preguntas():
     st.subheader("Gestión de preguntas")
     
     # Filtros en columnas
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4 = st.columns(4)
     
     with col1:
         filtro_estado = st.selectbox(
             "Estado:",
-            ["Pendientes de revisión", "Aprobadas", "Rechazadas", "Todas"]
+            ["Todas", "Pendientes", "Aprobadas", "Rechazadas"]
         )
     
     with col2:
-        # Obtener bloques
-        response_bloques = requests.get(f"{API_URL}/tests/bloques")
+        # Obtener temarios
+        response_temarios = requests.get(f"{API_URL}/tests/temarios")
+        temarios_opciones = {"Todos los temarios": None}
+        if response_temarios.status_code == 200:
+            for t in response_temarios.json():
+                temarios_opciones[t['nombre'][:30] + "..."] = t['id']
+        
+        filtro_temario = st.selectbox("Temario:", list(temarios_opciones.keys()))
+        temario_id = temarios_opciones[filtro_temario]
+    
+    with col3:
+        # Obtener bloques del temario seleccionado
         bloques_opciones = {"Todos los bloques": None}
-        if response_bloques.status_code == 200:
-            for b in response_bloques.json():
-                bloques_opciones[f"Bloque {b['numero']}: {b['nombre'][:30]}..."] = b['id']
+        if temario_id:
+            response_bloques = requests.get(f"{API_URL}/tests/temarios/{temario_id}/bloques")
+            if response_bloques.status_code == 200:
+                for b in response_bloques.json():
+                    bloques_opciones[f"Bloque {b['numero']}: {b['nombre'][:20]}..."] = b['id']
         
         filtro_bloque = st.selectbox("Bloque:", list(bloques_opciones.keys()))
         bloque_id = bloques_opciones[filtro_bloque]
     
-    with col3:
+    with col4:
         # Obtener temas del bloque seleccionado
         temas_opciones = {"Todos los temas": None}
         if bloque_id:
             response_temas = requests.get(f"{API_URL}/tests/bloques/{bloque_id}/temas")
             if response_temas.status_code == 200:
                 for t in response_temas.json():
-                    temas_opciones[f"Tema {t['numero']}: {t['titulo'][:30]}..."] = t['id']
+                    temas_opciones[f"Tema {t['numero']}: {t['titulo'][:25]}..."] = t['id']
         
         filtro_tema = st.selectbox("Tema:", list(temas_opciones.keys()))
         tema_id = temas_opciones[filtro_tema]
@@ -720,13 +732,15 @@ def pagina_admin_preguntas():
     
     # Construir parámetros
     params = {}
+    if temario_id:
+        params["temario_id"] = temario_id
     if tema_id:
         params["tema_id"] = tema_id
     if busqueda:
         params["busqueda"] = busqueda
     
     # Obtener preguntas según filtro
-    if filtro_estado == "Pendientes de revisión":
+    if filtro_estado == "Pendientes":
         params["estado"] = "pendiente"
     elif filtro_estado == "Aprobadas":
         params["estado"] = "aprobada"
