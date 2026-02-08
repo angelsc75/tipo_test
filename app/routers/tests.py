@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import Optional, List
 
 from app.database import get_db
-from app.models.tema import Bloque, Tema
+from app.models.tema import Temario, Bloque, Tema
 from app.models.pregunta import Pregunta
 from app.schemas.respuesta import SesionTestCreate, SesionTestResponse, RespuestaCreate, ResultadoTest
 from app.schemas.pregunta import PreguntaResponse
@@ -13,7 +13,40 @@ from app.models.pregunta import Reporte
 
 router = APIRouter(prefix="/tests", tags=["tests"])
 
+# Añade estos endpoints en app/routers/tests.py (al principio, después de los imports)
 
+@router.get("/temarios")
+def listar_temarios(db: Session = Depends(get_db)):
+    """Lista todos los temarios disponibles."""
+    
+    temarios = db.query(Temario).all()
+    
+    return [
+        {
+            "id": t.id,
+            "nombre": t.nombre,
+            "descripcion": t.descripcion
+        }
+        for t in temarios
+    ]
+
+
+@router.get("/temarios/{temario_id}/bloques")
+def listar_bloques_temario(temario_id: int, db: Session = Depends(get_db)):
+    """Lista los bloques de un temario."""
+    
+    bloques = db.query(Bloque).filter(
+        Bloque.temario_id == temario_id
+    ).order_by(Bloque.orden).all()
+    
+    return [
+        {
+            "id": b.id,
+            "numero": b.numero,
+            "nombre": b.nombre
+        }
+        for b in bloques
+    ]
 @router.get("/bloques")
 def listar_bloques(db: Session = Depends(get_db)):
     """Lista todos los bloques disponibles."""
