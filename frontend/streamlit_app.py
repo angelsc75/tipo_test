@@ -161,23 +161,43 @@ def pagina_menu():
         st.rerun()
 
 
+# Reemplaza la función pagina_seleccionar_test en frontend/streamlit_app.py
+
 def pagina_seleccionar_test():
     st.title("Seleccionar test")
     
-    # Obtener bloques
-    response = requests.get(f"{API_URL}/tests/bloques")
+    # Obtener temarios
+    response_temarios = requests.get(f"{API_URL}/tests/temarios")
     
-    if response.status_code != 200:
-        st.error("Error al cargar los bloques")
+    if response_temarios.status_code != 200:
+        st.error("Error al cargar los temarios")
         return
     
-    bloques = response.json()
+    temarios = response_temarios.json()
     
-    if not bloques:
-        st.warning("No hay bloques disponibles")
+    if not temarios:
+        st.warning("No hay temarios disponibles")
         if st.button("Volver al menú"):
             cambiar_pagina("menu")
             st.rerun()
+        return
+    
+    # Seleccionar temario
+    temario_opciones = {t['nombre']: t['id'] for t in temarios}
+    temario_seleccionado = st.selectbox("Selecciona un temario", list(temario_opciones.keys()))
+    temario_id = temario_opciones[temario_seleccionado]
+    
+    # Obtener bloques del temario seleccionado
+    response_bloques = requests.get(f"{API_URL}/tests/temarios/{temario_id}/bloques")
+    
+    if response_bloques.status_code != 200:
+        st.error("Error al cargar los bloques")
+        return
+    
+    bloques = response_bloques.json()
+    
+    if not bloques:
+        st.warning("Este temario no tiene bloques")
         return
     
     # Seleccionar bloque
@@ -186,13 +206,13 @@ def pagina_seleccionar_test():
     bloque_id = bloque_opciones[bloque_seleccionado]
     
     # Obtener temas del bloque
-    response = requests.get(f"{API_URL}/tests/bloques/{bloque_id}/temas")
+    response_temas = requests.get(f"{API_URL}/tests/bloques/{bloque_id}/temas")
     
-    if response.status_code != 200:
+    if response_temas.status_code != 200:
         st.error("Error al cargar los temas")
         return
     
-    temas = response.json()
+    temas = response_temas.json()
     
     # Tipo de test
     tipo_test = st.radio(
@@ -203,9 +223,13 @@ def pagina_seleccionar_test():
     
     tema_id = None
     if tipo_test == "Test de un tema":
-        tema_opciones = {f"Tema {t['numero']}: {t['titulo'][:60]}...": t['id'] for t in temas}
-        tema_seleccionado = st.selectbox("Selecciona un tema", list(tema_opciones.keys()))
-        tema_id = tema_opciones[tema_seleccionado]
+        if temas:
+            tema_opciones = {f"Tema {t['numero']}: {t['titulo'][:50]}...": t['id'] for t in temas}
+            tema_seleccionado = st.selectbox("Selecciona un tema", list(tema_opciones.keys()))
+            tema_id = tema_opciones[tema_seleccionado]
+        else:
+            st.warning("Este bloque no tiene temas")
+            return
     
     # Configuración
     st.subheader("Configuración")
@@ -244,7 +268,6 @@ def pagina_seleccionar_test():
                 cambiar_pagina("hacer_test")
                 st.rerun()
             else:
-                # Mejor manejo de errores
                 try:
                     error_detail = response.json().get('detail', 'Error desconocido')
                 except:
