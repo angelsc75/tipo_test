@@ -106,21 +106,47 @@ def pagina_registro():
     email = st.text_input("Email")
     password = st.text_input("Contraseña", type="password")
     
+    # Selector de temario
+    response_temarios = requests.get(f"{API_URL}/tests/temarios")
+    temarios_opciones = {}
+    if response_temarios.status_code == 200:
+        for t in response_temarios.json():
+            temarios_opciones[t['nombre']] = t['id']
+    
+    if temarios_opciones:
+        temario_seleccionado = st.selectbox(
+            "¿Qué oposición preparas?",
+            list(temarios_opciones.keys())
+        )
+        temario_id = temarios_opciones[temario_seleccionado]
+    else:
+        st.error("No hay temarios disponibles")
+        temario_id = None
+    
     col1, col2 = st.columns(2)
     
     with col1:
         if st.button("Registrarse", use_container_width=True):
-            if nombre and email and password:
+            if nombre and email and password and temario_id:
                 response = requests.post(
                     f"{API_URL}/users/registro",
-                    json={"nombre": nombre, "email": email, "password": password}
+                    json={
+                        "nombre": nombre,
+                        "email": email,
+                        "password": password,
+                        "temario_id": temario_id
+                    }
                 )
                 if response.status_code == 201:
                     st.success("Registro exitoso. Ya puedes iniciar sesión.")
                     cambiar_pagina("login")
                     st.rerun()
                 else:
-                    st.error("Error en el registro. El email puede estar en uso.")
+                    try:
+                        error = response.json().get('detail', 'Error en el registro')
+                    except:
+                        error = "Error en el registro"
+                    st.error(error)
             else:
                 st.warning("Completa todos los campos")
     
@@ -166,28 +192,17 @@ def pagina_menu():
 def pagina_seleccionar_test():
     st.title("Seleccionar test")
     
-    # Obtener temarios
-    response_temarios = requests.get(f"{API_URL}/tests/temarios")
+    # Obtener temario del usuario
+    temario_id = st.session_state.usuario.get('temario_id')
+    temario_nombre = st.session_state.usuario.get('temario_nombre', 'Tu temario')
     
-    if response_temarios.status_code != 200:
-        st.error("Error al cargar los temarios")
+    st.info(f"📚 Temario: **{temario_nombre}**")
+    
+    if not temario_id:
+        st.error("No tienes un temario asignado. Contacta con el administrador.")
         return
     
-    temarios = response_temarios.json()
-    
-    if not temarios:
-        st.warning("No hay temarios disponibles")
-        if st.button("Volver al menú"):
-            cambiar_pagina("menu")
-            st.rerun()
-        return
-    
-    # Seleccionar temario
-    temario_opciones = {t['nombre']: t['id'] for t in temarios}
-    temario_seleccionado = st.selectbox("Selecciona un temario", list(temario_opciones.keys()))
-    temario_id = temario_opciones[temario_seleccionado]
-    
-    # Obtener bloques del temario seleccionado
+    # Obtener bloques del temario del usuario
     response_bloques = requests.get(f"{API_URL}/tests/temarios/{temario_id}/bloques")
     
     if response_bloques.status_code != 200:
@@ -239,7 +254,6 @@ def pagina_seleccionar_test():
     
     with col1:
         if st.button("Comenzar test", use_container_width=True, type="primary"):
-            # Iniciar test
             payload = {
                 "config": {
                     "num_preguntas": num_preguntas,

@@ -1,25 +1,27 @@
 from pydantic import BaseModel, EmailStr
-from datetime import datetime
 from typing import Optional
+from datetime import datetime
 
 
-class UsuarioBase(BaseModel):
+class UsuarioCreate(BaseModel):
     email: EmailStr
     nombre: str
-
-
-class UsuarioCreate(UsuarioBase):
     password: str
-
-
-class UsuarioResponse(UsuarioBase):
-    id: int
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
+    temario_id: int
 
 
 class UsuarioLogin(BaseModel):
     email: EmailStr
     password: str
+
+
+class UsuarioResponse(BaseModel):
+    id: int
+    email: str
+    nombre: str
+    temario_id: Optional[int]
+    temario_nombre: Optional[str] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True

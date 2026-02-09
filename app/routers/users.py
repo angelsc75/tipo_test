@@ -2,31 +2,50 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.schemas.usuario import UsuarioCreate, UsuarioResponse, UsuarioLogin
+from app.models.usuario import Usuario
+from app.models.tema import Temario
+from app.schemas.usuario import UsuarioCreate, UsuarioLogin, UsuarioResponse
 from app.services.user_service import user_service
 
-router = APIRouter(prefix="/users", tags=["usuarios"])
+router = APIRouter(prefix="/users", tags=["users"])
 
 
-@router.post("/registro", response_model=UsuarioResponse, status_code=status.HTTP_201_CREATED)
-def registrar_usuario(usuario_data: UsuarioCreate, db: Session = Depends(get_db)):
+@router.post("/registro", status_code=status.HTTP_201_CREATED)
+def registro(usuario_data: UsuarioCreate, db: Session = Depends(get_db)):
     """Registra un nuevo usuario."""
     
-    try:
-        usuario = user_service.crear_usuario(db, usuario_data)
-        return usuario
-    except ValueError as e:
+    # Verificar si el email ya existe
+    existe = db.query(Usuario).filter(Usuario.email == usuario_data.email).first()
+    if existe:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e)
+            detail="El email ya está registrado"
         )
-
-
-@router.post("/login", response_model=UsuarioResponse)
-def login(login_data: UsuarioLogin, db: Session = Depends(get_db)):
-    """Autentica un usuario."""
     
-    usuario = user_service.autenticar(db, login_data.email, login_data.password)
+    # Verificar que el temario existe
+    temario = db.query(Temario).filter(Temario.id == usuario_data.temario_id).first()
+    if not temario:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Temario no encontrado"
+        )
+    
+    usuario = user_service.crear_usuario(db, usuario_data)
+    
+    return {
+        "id": usuario.id,
+        "email": usuario.email,
+        "nombre": usuario.nombre,
+        "temario_id": usuario.temario_id,
+        "temario_nombre": temario.nombre
+    }
+
+
+@router.post("/login")
+def login(credentials: UsuarioLogin, db: Session = Depends(get_db)):
+    """Inicia sesión."""
+    
+    usuario = user_service.autenticar_usuario(db, credentials.email, credentials.password)
     
     if not usuario:
         raise HTTPException(
@@ -34,14 +53,26 @@ def login(login_data: UsuarioLogin, db: Session = Depends(get_db)):
             detail="Email o contraseña incorrectos"
         )
     
-    return usuario
+    # Obtener nombre del temario
+    temario_nombre = None
+    if usuario.temario_id:
+        temario = db.query(Temario).filter(Temario.id == usuario.temario_id).first()
+        temario_nombre = temario.nombre if temario else None
+    
+    return {
+        "id": usuario.id,
+        "email": usuario.email,
+        "nombre": usuario.nombre,
+        "temario_id": usuario.temario_id,
+        "temario_nombre": temario_nombre
+    }
 
 
-@router.get("/{usuario_id}", response_model=UsuarioResponse)
+@router.get("/{usuario_id}")
 def obtener_usuario(usuario_id: int, db: Session = Depends(get_db)):
     """Obtiene un usuario por ID."""
     
-    usuario = user_service.get_by_id(db, usuario_id)
+    usuario = user_service.obtener_usuario(db, usuario_id)
     
     if not usuario:
         raise HTTPException(
@@ -49,19 +80,22 @@ def obtener_usuario(usuario_id: int, db: Session = Depends(get_db)):
             detail="Usuario no encontrado"
         )
     
-    return usuario
+    temario_nombre = None
+    if usuario.temario_id:
+        temario = db.query(Temario).filter(Temario.id == usuario.temario_id).first()
+        temario_nombre = temario.nombre if temario else None
+    
+    return {
+        "id": usuario.id,
+        "email": usuario.email,
+        "nombre": usuario.nombre,
+        "temario_id": usuario.temario_id,
+        "temario_nombre": temario_nombre
+    }
 
 
 @router.get("/{usuario_id}/estadisticas")
 def obtener_estadisticas(usuario_id: int, db: Session = Depends(get_db)):
-    """Obtiene las estadísticas de un usuario."""
-    
-    usuario = user_service.get_by_id(db, usuario_id)
-    
-    if not usuario:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Usuario no encontrado"
-        )
+    """Obtiene estadísticas del usuario."""
     
     return user_service.obtener_estadisticas(db, usuario_id)
