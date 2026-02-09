@@ -11,7 +11,7 @@ from app.services.test_service import test_service
 from app.models.respuesta import Respuesta, SesionTest
 from app.services.llm_service import llm_service
 from app.models.pregunta import Reporte
-
+from sqlalchemy import Integer
 router = APIRouter(prefix="/tests", tags=["tests"])
 
 # Añade estos endpoints en app/routers/tests.py (al principio, después de los imports)
@@ -258,7 +258,35 @@ def estadisticas_por_tema(
     
     return test_service.estadisticas_por_tema(db, usuario_id, bloque_id)
 
-
+@router.get("/estadisticas/{usuario_id}/evolucion")
+def obtener_evolucion(usuario_id: int, db: Session = Depends(get_db)):
+    """Obtiene la evolución temporal de las respuestas del usuario."""
+    
+    from sqlalchemy import func, cast, Date
+    
+    # Agrupar respuestas por día
+    resultados = db.query(
+        cast(Respuesta.created_at, Date).label('fecha'),
+        func.count(Respuesta.id).label('total_respuestas'),
+        func.sum(func.cast(Respuesta.correcta, Integer)).label('correctas')
+    ).filter(
+        Respuesta.usuario_id == usuario_id
+    ).group_by(
+        cast(Respuesta.created_at, Date)
+    ).order_by(
+        cast(Respuesta.created_at, Date)
+    ).all()
+    
+    return [
+        {
+            "fecha": r.fecha.isoformat(),
+            "total_respuestas": r.total_respuestas,
+            "correctas": r.correctas or 0,
+            "porcentaje": round((r.correctas or 0) / r.total_respuestas * 100, 1) if r.total_respuestas > 0 else 0
+        }
+        for r in resultados
+    ]
+    
 @router.post("/feedback")
 def generar_feedback(
     sesion_id: int,
