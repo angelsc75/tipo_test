@@ -37,8 +37,9 @@ class LLMService:
             elif nombre_bloque and "ofimática" in nombre_bloque.lower():
                 contexto += """
     CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
-    - Este bloque se centra en: atención al ciudadano, documentos/archivos, y herramientas Office 365
+    - Este bloque se centra en: atención al ciudadano, documentos/archivos, y herramientas Microsoft 365
     - Para temas de Office (Word, Excel, Access, Outlook): enfócate en funciones prácticas de uso diario
+    - La versión de Windows es la 11 y la de Microsoft 365 es la de escritorio.
     - No profundizar en aspectos técnicos avanzados
     """
         elif nombre_temario and "técnico" in nombre_temario.lower():
