@@ -98,6 +98,85 @@ class TestService:
         
         return random.sample(preguntas, num_preguntas)
 
+    def obtener_preguntas_temario(
+        self,
+        db: Session,
+        temario_id: int,
+        usuario_id: int = None
+    ) -> List[Pregunta]:
+        """Obtiene preguntas para un test completo de temario según config_examen."""
+        
+        from app.models.tema import Temario, Bloque
+        
+        temario = db.query(Temario).filter(Temario.id == temario_id).first()
+        
+        if not temario or not temario.config_examen:
+            raise ValueError("Temario no encontrado o sin configuración de examen")
+        
+        config = temario.config_examen
+        distribucion = config.get("distribucion", [])
+        
+        # Obtener preguntas recientes del usuario para evitar repeticiones
+        preguntas_recientes = []
+        if usuario_id:
+            respuestas_recientes = db.query(Respuesta).filter(
+                Respuesta.usuario_id == usuario_id
+            ).order_by(Respuesta.id.desc()).limit(200).all()
+            preguntas_recientes = [r.pregunta_id for r in respuestas_recientes]
+        
+        todas_preguntas = []
+        
+        for bloque_config in distribucion:
+            bloque_num = bloque_config.get("bloque_num")
+            num_preguntas = bloque_config.get("preguntas", 0)
+            
+            # Obtener el bloque
+            bloque = db.query(Bloque).filter(
+                Bloque.temario_id == temario_id,
+                Bloque.numero == bloque_num
+            ).first()
+            
+            if not bloque:
+                continue
+            
+            # Obtener temas del bloque
+            temas_ids = [t.id for t in bloque.temas]
+            
+            if not temas_ids:
+                continue
+            
+            # Obtener preguntas activas del bloque
+            query = db.query(Pregunta).filter(
+                Pregunta.tema_id.in_(temas_ids),
+                Pregunta.activa == True
+            )
+            
+            # Excluir preguntas recientes si hay
+            if preguntas_recientes:
+                query = query.filter(~Pregunta.id.in_(preguntas_recientes))
+            
+            preguntas_bloque = query.all()
+            
+            # Si no hay suficientes sin repetir, incluir todas
+            if len(preguntas_bloque) < num_preguntas:
+                preguntas_bloque = db.query(Pregunta).filter(
+                    Pregunta.tema_id.in_(temas_ids),
+                    Pregunta.activa == True
+                ).all()
+            
+            # Seleccionar aleatoriamente
+            if len(preguntas_bloque) >= num_preguntas:
+                seleccionadas = random.sample(preguntas_bloque, num_preguntas)
+            else:
+                seleccionadas = preguntas_bloque
+            
+            todas_preguntas.extend(seleccionadas)
+        
+        # Mezclar todas las preguntas
+        random.shuffle(todas_preguntas)
+        
+        return todas_preguntas
+    
     def crear_sesion(
         self,
         db: Session,

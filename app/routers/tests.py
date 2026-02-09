@@ -8,6 +8,7 @@ from app.models.pregunta import Pregunta
 from app.schemas.respuesta import SesionTestCreate, SesionTestResponse, RespuestaCreate, ResultadoTest
 from app.schemas.pregunta import PreguntaResponse
 from app.services.test_service import test_service
+from app.models.respuesta import Respuesta, SesionTest
 from app.services.llm_service import llm_service
 from app.models.pregunta import Reporte
 
@@ -47,6 +48,25 @@ def listar_bloques_temario(temario_id: int, db: Session = Depends(get_db)):
         }
         for b in bloques
     ]
+    
+@router.get("/temarios/{temario_id}/config-examen")
+def obtener_config_examen(temario_id: int, db: Session = Depends(get_db)):
+    """Obtiene la configuración del examen de un temario."""
+    
+    temario = db.query(Temario).filter(Temario.id == temario_id).first()
+    
+    if not temario:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Temario no encontrado"
+        )
+    
+    return {
+        "temario_id": temario.id,
+        "nombre": temario.nombre,
+        "config_examen": temario.config_examen
+    }
+    
 @router.get("/bloques")
 def listar_bloques(db: Session = Depends(get_db)):
     """Lista todos los bloques disponibles."""
@@ -89,35 +109,61 @@ def listar_temas(bloque_id: int, db: Session = Depends(get_db)):
     ]
 
 
-@router.post("/iniciar", response_model=dict)
+@router.post("/iniciar")
 def iniciar_test(
-    sesion_data: SesionTestCreate,
+    request: dict,
     usuario_id: int,
     db: Session = Depends(get_db)
 ):
-    """Inicia una nueva sesión de test y devuelve las preguntas."""
+    """Inicia una nueva sesión de test."""
     
-    # Validar que se especifica tema o bloque
-    if not sesion_data.tema_id and not sesion_data.bloque_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Debes especificar tema_id o bloque_id"
-        )
+    tema_id = request.get("tema_id")
+    bloque_id = request.get("bloque_id")
+    temario_id = request.get("temario_id")
+    config = request.get("config", {})
+    num_preguntas = config.get("num_preguntas", 10)
     
-    # Obtener preguntas pasando usuario_id para evitar repeticiones
-    if sesion_data.tema_id:
-        preguntas = test_service.obtener_preguntas_tema(
-            db,
-            sesion_data.tema_id,
-            sesion_data.config.num_preguntas,
+    # Obtener preguntas según el tipo de test
+    if temario_id:
+        # Test de temario completo (formato examen)
+        preguntas = test_service.obtener_preguntas_temario(
+            db=db,
+            temario_id=temario_id,
             usuario_id=usuario_id
+        )
+        sesion = SesionTest(
+            usuario_id=usuario_id,
+            temario_id=temario_id,
+            config={"tipo": "simulacro", "total_preguntas": len(preguntas)}
+        )
+    elif tema_id:
+        preguntas = test_service.obtener_preguntas_tema(
+            db=db,
+            tema_id=tema_id,
+            num_preguntas=num_preguntas,
+            usuario_id=usuario_id
+        )
+        sesion = SesionTest(
+            usuario_id=usuario_id,
+            tema_id=tema_id,
+            config={"tipo": "tema", "num_preguntas": num_preguntas}
+        )
+    elif bloque_id:
+        preguntas = test_service.obtener_preguntas_bloque(
+            db=db,
+            bloque_id=bloque_id,
+            num_preguntas=num_preguntas,
+            usuario_id=usuario_id
+        )
+        sesion = SesionTest(
+            usuario_id=usuario_id,
+            bloque_id=bloque_id,
+            config={"tipo": "bloque", "num_preguntas": num_preguntas}
         )
     else:
-        preguntas = test_service.obtener_preguntas_bloque(
-            db,
-            sesion_data.bloque_id,
-            sesion_data.config.num_preguntas,
-            usuario_id=usuario_id
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Debes especificar tema_id, bloque_id o temario_id"
         )
     
     if not preguntas:
@@ -126,26 +172,24 @@ def iniciar_test(
             detail="No hay preguntas disponibles"
         )
     
-    # Crear sesión
-    sesion = test_service.crear_sesion(db, usuario_id, sesion_data)
-    
-    # Preparar preguntas para enviar (sin marcar correctas)
-    preguntas_response = []
-    for p in preguntas:
-        opciones_sin_respuesta = [
-            {"texto": op["texto"]}
-            for op in p.contenido.get("opciones", [])
-        ]
-        
-        preguntas_response.append({
-            "id": p.id,
-            "enunciado": p.contenido.get("enunciado"),
-            "opciones": opciones_sin_respuesta
-        })
+    db.add(sesion)
+    db.commit()
+    db.refresh(sesion)
     
     return {
         "sesion_id": sesion.id,
-        "preguntas": preguntas_response
+        "total_preguntas": len(preguntas),
+        "preguntas": [
+            {
+                "id": p.id,
+                "enunciado": p.contenido.get("enunciado"),
+                "opciones": [
+                    {"texto": op.get("texto")} 
+                    for op in p.contenido.get("opciones", [])
+                ]
+            }
+            for p in preguntas
+        ]
     }
 
 

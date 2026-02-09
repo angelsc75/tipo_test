@@ -1,7 +1,6 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, ForeignKey
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
 
 from app.database import Base
 
@@ -11,8 +10,8 @@ class Temario(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     nombre = Column(String, nullable=False)
-    descripcion = Column(Text)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    descripcion = Column(Text, nullable=True)
+    config_examen = Column(JSONB, nullable=True)
 
     bloques = relationship("Bloque", back_populates="temario")
 
@@ -24,9 +23,7 @@ class Bloque(Base):
     temario_id = Column(Integer, ForeignKey("temarios.id"), nullable=False)
     numero = Column(Integer, nullable=False)
     nombre = Column(String, nullable=False)
-    descripcion = Column(Text)
-    orden = Column(Integer)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    orden = Column(Integer, nullable=False)
 
     temario = relationship("Temario", back_populates="bloques")
     temas = relationship("Tema", back_populates="bloque")
@@ -39,9 +36,8 @@ class Tema(Base):
     bloque_id = Column(Integer, ForeignKey("bloques.id"), nullable=False)
     numero = Column(Integer, nullable=False)
     titulo = Column(String, nullable=False)
-    conceptos_clave = Column(JSONB)
-    orden = Column(Integer)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    conceptos_clave = Column(JSONB, nullable=True)
+    orden = Column(Integer, nullable=False)
 
     bloque = relationship("Bloque", back_populates="temas")
     preguntas = relationship("Pregunta", back_populates="tema")
