@@ -594,6 +594,7 @@ def pagina_progreso():
     st.title("📊 Mi progreso")
     
     usuario_id = st.session_state.usuario['id']
+    temario_id = st.session_state.usuario.get('temario_id')
     
     # Estadísticas generales
     response = requests.get(f"{API_URL}/users/{usuario_id}/estadisticas")
@@ -610,36 +611,64 @@ def pagina_progreso():
             st.metric("Preguntas respondidas", stats.get('total_respuestas', 0))
         
         with col3:
-            st.metric("% Acierto global", f"{stats.get('porcentaje_acierto', 0):.1f}%")
+            st.metric("% Acierto global", f"{stats.get('porcentaje_acierto', 0)}%")
     
-    # Estadísticas por tema
+    st.divider()
+    
+    # Rendimiento por tema (filtrado por temario y ordenado)
     st.subheader("Rendimiento por tema")
     
-    response = requests.get(
-        f"{API_URL}/tests/estadisticas/{usuario_id}"
-    )
+    if not temario_id:
+        st.warning("No tienes un temario asignado")
+        return
     
-    if response.status_code == 200:
-        estadisticas = response.json()
+    # Obtener bloques del temario
+    response_bloques = requests.get(f"{API_URL}/tests/temarios/{temario_id}/bloques")
+    
+    if response_bloques.status_code != 200:
+        st.error("Error al cargar bloques")
+        return
+    
+    bloques = response_bloques.json()
+    
+    # Obtener estadísticas por tema
+    response_stats = requests.get(f"{API_URL}/tests/estadisticas/{usuario_id}")
+    
+    stats_por_tema = {}
+    if response_stats.status_code == 200:
+        for stat in response_stats.json():
+            stats_por_tema[stat['tema_id']] = stat
+    
+    # Mostrar por bloque y tema ordenados
+    for bloque in sorted(bloques, key=lambda b: b['numero']):
+        st.write(f"### Bloque {bloque['numero']}: {bloque['nombre']}")
         
-        if estadisticas:
-            for tema in estadisticas:
-                col1, col2 = st.columns([3, 1])
-                with col1:
-                    st.write(f"**Tema {tema['numero']}:** {tema['titulo'][:50]}...")
-                with col2:
-                    porcentaje = tema.get('porcentaje', 0)
-                    if tema.get('total_respuestas', 0) > 0:
-                        if porcentaje >= 70:
-                            st.write(f"✅ {porcentaje:.0f}%")
-                        elif porcentaje >= 50:
-                            st.write(f"📈 {porcentaje:.0f}%")
-                        else:
-                            st.write(f"📚 {porcentaje:.0f}%")
-                    else:
-                        st.write("Sin datos")
-        else:
-            st.info("Aún no has realizado ningún test")
+        # Obtener temas del bloque
+        response_temas = requests.get(f"{API_URL}/tests/bloques/{bloque['id']}/temas")
+        
+        if response_temas.status_code != 200:
+            continue
+        
+        temas = response_temas.json()
+        
+        for tema in sorted(temas, key=lambda t: t['numero']):
+            stat = stats_por_tema.get(tema['id'])
+            
+            if stat and stat.get('total_respuestas', 0) > 0:
+                porcentaje = stat.get('porcentaje', 0)
+                total = stat.get('total_respuestas', 0)
+                correctas = stat.get('correctas', 0)
+                
+                if porcentaje >= 70:
+                    icono = "✅"
+                elif porcentaje >= 50:
+                    icono = "📈"
+                else:
+                    icono = "📚"
+                
+                st.write(f"{icono} **Tema {tema['numero']}:** {tema['titulo'][:50]}... ({correctas}/{total} - {porcentaje:.0f}%)")
+            else:
+                st.write(f"⚪ **Tema {tema['numero']}:** {tema['titulo'][:50]}... (Sin datos)")
     
     st.divider()
     
