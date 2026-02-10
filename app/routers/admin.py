@@ -7,7 +7,7 @@ from app.models.tema import Temario, Bloque, Tema
 from app.models.pregunta import Pregunta, Reporte
 from app.schemas.tema import TemarioCreate, BloqueCreate, TemaCreate
 from app.schemas.pregunta import PreguntaCreate
-from app.services.llm_service import llm_service
+from app.services import llm_service
 
 
 router = APIRouter(prefix="/admin", tags=["admin"])

@@ -7,9 +7,9 @@ from app.models.tema import Temario, Bloque, Tema
 from app.models.pregunta import Pregunta
 from app.schemas.respuesta import SesionTestCreate, SesionTestResponse, RespuestaCreate, ResultadoTest
 from app.schemas.pregunta import PreguntaResponse
-from app.services.test_service import test_service
+from app.services import test_service
 from app.models.respuesta import Respuesta, SesionTest
-from app.services.llm_service import llm_service
+from app.services import llm_service
 from app.models.pregunta import Reporte
 from sqlalchemy import Integer
 router = APIRouter(prefix="/tests", tags=["tests"])
