@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 from typing import Optional, List
 
@@ -20,8 +20,7 @@ class RespuestaResponse(RespuestaBase):
     correcta: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ConfigTest(BaseModel):
@@ -45,8 +44,7 @@ class SesionTestResponse(BaseModel):
     completado: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ResultadoTest(BaseModel):
