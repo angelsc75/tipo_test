@@ -9,38 +9,444 @@ from app.schemas.tema import TemarioCreate, BloqueCreate, TemaCreate
 from app.schemas.pregunta import PreguntaCreate
 from app.services import llm_service
 
+from app.models.usuario import Usuario
+from pydantic import BaseModel
+from typing import Optional, List
+
+class TemaUpdate(BaseModel):
+    numero: Optional[int] = None
+    titulo: Optional[str] = None
+    conceptos_clave: Optional[List[str]] = None
+class OpcionCreate(BaseModel):
+    texto: str
+    correcta: bool
+
+class PreguntaCreate(BaseModel):
+    tema_id: int
+    enunciado: str
+    opciones: List[OpcionCreate]
+    explicacion: Optional[str] = None
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 # --- Temarios ---
 
+# CRUD Temarios
+
 @router.post("/temarios")
-def crear_temario(temario_data: TemarioCreate, db: Session = Depends(get_db)):
+def crear_temario(
+    nombre: str,
+    descripcion: str = None,
+    db: Session = Depends(get_db)
+):
     """Crea un nuevo temario."""
     
     temario = Temario(
-        nombre=temario_data.nombre,
-        descripcion=temario_data.descripcion
+        nombre=nombre,
+        descripcion=descripcion
     )
-    
     db.add(temario)
     db.commit()
     db.refresh(temario)
     
-    return {"id": temario.id, "nombre": temario.nombre}
+    return {
+        "id": temario.id,
+        "nombre": temario.nombre,
+        "descripcion": temario.descripcion,
+        "mensaje": "Temario creado"
+    }
 
 
-@router.get("/temarios")
-def listar_temarios(db: Session = Depends(get_db)):
-    """Lista todos los temarios."""
+@router.put("/temarios/{temario_id}")
+def editar_temario(
+    temario_id: int,
+    nombre: str = None,
+    descripcion: str = None,
+    config_examen: dict = None,
+    db: Session = Depends(get_db)
+):
+    """Edita un temario existente."""
     
-    temarios = db.query(Temario).all()
+    temario = db.query(Temario).filter(Temario.id == temario_id).first()
     
-    return [
-        {"id": t.id, "nombre": t.nombre, "descripcion": t.descripcion}
-        for t in temarios
-    ]
+    if not temario:
+        raise HTTPException(status_code=404, detail="Temario no encontrado")
+    
+    if nombre is not None:
+        temario.nombre = nombre
+    if descripcion is not None:
+        temario.descripcion = descripcion
+    if config_examen is not None:
+        temario.config_examen = config_examen
+    
+    db.commit()
+    db.refresh(temario)
+    
+    return {
+        "id": temario.id,
+        "nombre": temario.nombre,
+        "descripcion": temario.descripcion,
+        "config_examen": temario.config_examen,
+        "mensaje": "Temario actualizado"
+    }
+
+
+@router.delete("/temarios/{temario_id}")
+def eliminar_temario(
+    temario_id: int,
+    db: Session = Depends(get_db)
+):
+    """Elimina un temario y todos sus bloques, temas y preguntas."""
+    
+    temario = db.query(Temario).filter(Temario.id == temario_id).first()
+    
+    if not temario:
+        raise HTTPException(status_code=404, detail="Temario no encontrado")
+    
+    # Verificar si hay usuarios con este temario asignado
+    usuarios_con_temario = db.query(Usuario).filter(Usuario.temario_id == temario_id).count()
+    
+    if usuarios_con_temario > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No se puede eliminar: hay {usuarios_con_temario} usuarios con este temario asignado"
+        )
+    
+    # Eliminar preguntas del temario
+    db.query(Pregunta).filter(Pregunta.temario_id == temario_id).delete()
+    
+    # Obtener bloques para eliminar temas
+    bloques = db.query(Bloque).filter(Bloque.temario_id == temario_id).all()
+    for bloque in bloques:
+        db.query(Tema).filter(Tema.bloque_id == bloque.id).delete()
+    
+    # Eliminar bloques
+    db.query(Bloque).filter(Bloque.temario_id == temario_id).delete()
+    
+    # Eliminar temario
+    db.delete(temario)
+    db.commit()
+    
+    return {"mensaje": "Temario eliminado", "temario_id": temario_id}
+
+
+@router.get("/temarios/{temario_id}")
+def obtener_temario(
+    temario_id: int,
+    db: Session = Depends(get_db)
+):
+    """Obtiene un temario con sus estadísticas."""
+    
+    temario = db.query(Temario).filter(Temario.id == temario_id).first()
+    
+    if not temario:
+        raise HTTPException(status_code=404, detail="Temario no encontrado")
+    
+    # Contar bloques, temas y preguntas
+    num_bloques = db.query(Bloque).filter(Bloque.temario_id == temario_id).count()
+    
+    bloques = db.query(Bloque).filter(Bloque.temario_id == temario_id).all()
+    bloques_ids = [b.id for b in bloques]
+    
+    num_temas = db.query(Tema).filter(Tema.bloque_id.in_(bloques_ids)).count() if bloques_ids else 0
+    num_preguntas = db.query(Pregunta).filter(Pregunta.temario_id == temario_id).count()
+    num_preguntas_activas = db.query(Pregunta).filter(
+        Pregunta.temario_id == temario_id,
+        Pregunta.activa == True
+    ).count()
+    
+    return {
+        "id": temario.id,
+        "nombre": temario.nombre,
+        "descripcion": temario.descripcion,
+        "config_examen": temario.config_examen,
+        "estadisticas": {
+            "num_bloques": num_bloques,
+            "num_temas": num_temas,
+            "num_preguntas": num_preguntas,
+            "num_preguntas_activas": num_preguntas_activas
+        }
+    }
+    
+# CRUD Bloques
+
+@router.post("/bloques")
+def crear_bloque(
+    temario_id: int,
+    numero: int,
+    nombre: str,
+    db: Session = Depends(get_db)
+):
+    """Crea un nuevo bloque en un temario."""
+    
+    # Verificar que el temario existe
+    temario = db.query(Temario).filter(Temario.id == temario_id).first()
+    if not temario:
+        raise HTTPException(status_code=404, detail="Temario no encontrado")
+    
+    # Verificar que no existe un bloque con ese número en el temario
+    bloque_existente = db.query(Bloque).filter(
+        Bloque.temario_id == temario_id,
+        Bloque.numero == numero
+    ).first()
+    
+    if bloque_existente:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ya existe el bloque {numero} en este temario"
+        )
+    
+    bloque = Bloque(
+        temario_id=temario_id,
+        numero=numero,
+        nombre=nombre,
+        orden=numero
+    )
+    db.add(bloque)
+    db.commit()
+    db.refresh(bloque)
+    
+    return {
+        "id": bloque.id,
+        "temario_id": bloque.temario_id,
+        "numero": bloque.numero,
+        "nombre": bloque.nombre,
+        "mensaje": "Bloque creado"
+    }
+
+
+@router.put("/bloques/{bloque_id}")
+def editar_bloque(
+    bloque_id: int,
+    numero: int = None,
+    nombre: str = None,
+    db: Session = Depends(get_db)
+):
+    """Edita un bloque existente."""
+    
+    bloque = db.query(Bloque).filter(Bloque.id == bloque_id).first()
+    
+    if not bloque:
+        raise HTTPException(status_code=404, detail="Bloque no encontrado")
+    
+    if numero is not None:
+        # Verificar que no existe otro bloque con ese número
+        bloque_existente = db.query(Bloque).filter(
+            Bloque.temario_id == bloque.temario_id,
+            Bloque.numero == numero,
+            Bloque.id != bloque_id
+        ).first()
+        
+        if bloque_existente:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ya existe el bloque {numero} en este temario"
+            )
+        
+        bloque.numero = numero
+        bloque.orden = numero
+    
+    if nombre is not None:
+        bloque.nombre = nombre
+    
+    db.commit()
+    db.refresh(bloque)
+    
+    return {
+        "id": bloque.id,
+        "temario_id": bloque.temario_id,
+        "numero": bloque.numero,
+        "nombre": bloque.nombre,
+        "mensaje": "Bloque actualizado"
+    }
+
+
+@router.delete("/bloques/{bloque_id}")
+def eliminar_bloque(
+    bloque_id: int,
+    db: Session = Depends(get_db)
+):
+    """Elimina un bloque y todos sus temas y preguntas."""
+    
+    bloque = db.query(Bloque).filter(Bloque.id == bloque_id).first()
+    
+    if not bloque:
+        raise HTTPException(status_code=404, detail="Bloque no encontrado")
+    
+    # Obtener temas del bloque
+    temas = db.query(Tema).filter(Tema.bloque_id == bloque_id).all()
+    temas_ids = [t.id for t in temas]
+    
+    # Eliminar preguntas de los temas
+    if temas_ids:
+        db.query(Pregunta).filter(Pregunta.tema_id.in_(temas_ids)).delete(synchronize_session=False)
+    
+    # Eliminar temas
+    db.query(Tema).filter(Tema.bloque_id == bloque_id).delete()
+    
+    # Eliminar bloque
+    db.delete(bloque)
+    db.commit()
+    
+    return {"mensaje": "Bloque eliminado", "bloque_id": bloque_id}
+
+
+@router.get("/bloques/{bloque_id}")
+def obtener_bloque(
+    bloque_id: int,
+    db: Session = Depends(get_db)
+):
+    """Obtiene un bloque con sus estadísticas."""
+    
+    bloque = db.query(Bloque).filter(Bloque.id == bloque_id).first()
+    
+    if not bloque:
+        raise HTTPException(status_code=404, detail="Bloque no encontrado")
+    
+    # Contar temas y preguntas
+    temas = db.query(Tema).filter(Tema.bloque_id == bloque_id).all()
+    temas_ids = [t.id for t in temas]
+    
+    num_preguntas = 0
+    num_preguntas_activas = 0
+    if temas_ids:
+        num_preguntas = db.query(Pregunta).filter(Pregunta.tema_id.in_(temas_ids)).count()
+        num_preguntas_activas = db.query(Pregunta).filter(
+            Pregunta.tema_id.in_(temas_ids),
+            Pregunta.activa == True
+        ).count()
+    
+    return {
+        "id": bloque.id,
+        "temario_id": bloque.temario_id,
+        "numero": bloque.numero,
+        "nombre": bloque.nombre,
+        "estadisticas": {
+            "num_temas": len(temas),
+            "num_preguntas": num_preguntas,
+            "num_preguntas_activas": num_preguntas_activas
+        }
+    }
+    
+@router.post("/temas")
+def crear_tema(
+    bloque_id: int,
+    numero: int,
+    titulo: str,
+    conceptos_clave: list = None,
+    db: Session = Depends(get_db)
+):
+    """Crea un nuevo tema en un bloque."""
+    
+    # Verificar que el bloque existe
+    bloque = db.query(Bloque).filter(Bloque.id == bloque_id).first()
+    if not bloque:
+        raise HTTPException(status_code=404, detail="Bloque no encontrado")
+    
+    # Verificar que no existe un tema con ese número en el bloque
+    tema_existente = db.query(Tema).filter(
+        Tema.bloque_id == bloque_id,
+        Tema.numero == numero
+    ).first()
+    
+    if tema_existente:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ya existe el tema {numero} en este bloque"
+        )
+    
+    tema = Tema(
+        bloque_id=bloque_id,
+        numero=numero,
+        titulo=titulo,
+        conceptos_clave=conceptos_clave or [],
+        orden=numero
+    )
+    db.add(tema)
+    db.commit()
+    db.refresh(tema)
+    
+    return {
+        "id": tema.id,
+        "bloque_id": tema.bloque_id,
+        "numero": tema.numero,
+        "titulo": tema.titulo,
+        "conceptos_clave": tema.conceptos_clave,
+        "mensaje": "Tema creado"
+    }
+
+
+@router.put("/temas/{tema_id}")
+def editar_tema(
+    tema_id: int,
+    tema_data: TemaUpdate,
+    db: Session = Depends(get_db)
+):
+    """Edita un tema existente."""
+    
+    tema = db.query(Tema).filter(Tema.id == tema_id).first()
+    
+    if not tema:
+        raise HTTPException(status_code=404, detail="Tema no encontrado")
+    
+    if tema_data.numero is not None:
+        # Verificar que no existe otro tema con ese número
+        tema_existente = db.query(Tema).filter(
+            Tema.bloque_id == tema.bloque_id,
+            Tema.numero == tema_data.numero,
+            Tema.id != tema_id
+        ).first()
+        
+        if tema_existente:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ya existe el tema {tema_data.numero} en este bloque"
+            )
+        
+        tema.numero = tema_data.numero
+        tema.orden = tema_data.numero
+    
+    if tema_data.titulo is not None:
+        tema.titulo = tema_data.titulo
+    
+    if tema_data.conceptos_clave is not None:
+        tema.conceptos_clave = tema_data.conceptos_clave
+    
+    db.commit()
+    db.refresh(tema)
+    
+    return {
+        "id": tema.id,
+        "bloque_id": tema.bloque_id,
+        "numero": tema.numero,
+        "titulo": tema.titulo,
+        "conceptos_clave": tema.conceptos_clave,
+        "mensaje": "Tema actualizado"
+    }
+
+
+@router.delete("/temas/{tema_id}")
+def eliminar_tema(
+    tema_id: int,
+    db: Session = Depends(get_db)
+):
+    """Elimina un tema y todas sus preguntas."""
+    
+    tema = db.query(Tema).filter(Tema.id == tema_id).first()
+    
+    if not tema:
+        raise HTTPException(status_code=404, detail="Tema no encontrado")
+    
+    # Eliminar preguntas del tema
+    db.query(Pregunta).filter(Pregunta.tema_id == tema_id).delete()
+    
+    # Eliminar tema
+    db.delete(tema)
+    db.commit()
+    
+    return {"mensaje": "Tema eliminado", "tema_id": tema_id}   
+    
 @router.get("/tema")
 def buscar_tema(
     temario_id: int,
@@ -85,46 +491,44 @@ def buscar_tema(
         "conceptos_clave": tema.conceptos_clave
     }
 
-# --- Bloques ---
+@router.get("/temas/{tema_id}")
+def obtener_tema(
+    tema_id: int,
+    db: Session = Depends(get_db)
+):
+    """Obtiene un tema con sus estadísticas."""
+    
+    tema = db.query(Tema).filter(Tema.id == tema_id).first()
+    
+    if not tema:
+        raise HTTPException(status_code=404, detail="Tema no encontrado")
+    
+    # Contar preguntas
+    num_preguntas = db.query(Pregunta).filter(Pregunta.tema_id == tema_id).count()
+    num_preguntas_activas = db.query(Pregunta).filter(
+        Pregunta.tema_id == tema_id,
+        Pregunta.activa == True
+    ).count()
+    num_preguntas_pendientes = db.query(Pregunta).filter(
+        Pregunta.tema_id == tema_id,
+        Pregunta.estado == "pendiente"
+    ).count()
+    
+    return {
+        "id": tema.id,
+        "bloque_id": tema.bloque_id,
+        "numero": tema.numero,
+        "titulo": tema.titulo,
+        "conceptos_clave": tema.conceptos_clave,
+        "estadisticas": {
+            "num_preguntas": num_preguntas,
+            "num_preguntas_activas": num_preguntas_activas,
+            "num_preguntas_pendientes": num_preguntas_pendientes
+        }
+    }
 
-@router.post("/bloques")
-def crear_bloque(bloque_data: BloqueCreate, db: Session = Depends(get_db)):
-    """Crea un nuevo bloque."""
-    
-    bloque = Bloque(
-        temario_id=bloque_data.temario_id,
-        numero=bloque_data.numero,
-        nombre=bloque_data.nombre,
-        descripcion=bloque_data.descripcion,
-        orden=bloque_data.orden or bloque_data.numero
-    )
-    
-    db.add(bloque)
-    db.commit()
-    db.refresh(bloque)
-    
-    return {"id": bloque.id, "nombre": bloque.nombre}
 
 
-# --- Temas ---
-
-@router.post("/temas")
-def crear_tema(tema_data: TemaCreate, db: Session = Depends(get_db)):
-    """Crea un nuevo tema."""
-    
-    tema = Tema(
-        bloque_id=tema_data.bloque_id,
-        numero=tema_data.numero,
-        titulo=tema_data.titulo,
-        conceptos_clave=tema_data.conceptos_clave,
-        orden=tema_data.orden or tema_data.numero
-    )
-    
-    db.add(tema)
-    db.commit()
-    db.refresh(tema)
-    
-    return {"id": tema.id, "titulo": tema.titulo}
 
 
 @router.post("/temas/{tema_id}/conceptos")
@@ -287,7 +691,138 @@ def generar_preguntas(
         "ejemplos_usados": len(ejemplos_reales),
         "resultados": resultados
     }
+# CRUD Preguntas (complemento a los existentes)
+
+@router.put("/preguntas/{pregunta_id}")
+def editar_pregunta(
+    pregunta_id: int,
+    contenido: dict = None,
+    estado: str = None,
+    activa: bool = None,
+    db: Session = Depends(get_db)
+):
+    """Edita una pregunta existente."""
     
+    pregunta = db.query(Pregunta).filter(Pregunta.id == pregunta_id).first()
+    
+    if not pregunta:
+        raise HTTPException(status_code=404, detail="Pregunta no encontrada")
+    
+    if contenido is not None:
+        # Validar estructura básica del contenido
+        if "enunciado" not in contenido:
+            raise HTTPException(status_code=400, detail="El contenido debe tener 'enunciado'")
+        if "opciones" not in contenido:
+            raise HTTPException(status_code=400, detail="El contenido debe tener 'opciones'")
+        
+        pregunta.contenido = contenido
+    
+    if estado is not None:
+        if estado not in ["pendiente", "aprobada", "rechazada"]:
+            raise HTTPException(status_code=400, detail="Estado debe ser: pendiente, aprobada o rechazada")
+        pregunta.estado = estado
+    
+    if activa is not None:
+        pregunta.activa = activa
+    
+    db.commit()
+    db.refresh(pregunta)
+    
+    return {
+        "id": pregunta.id,
+        "tema_id": pregunta.tema_id,
+        "contenido": pregunta.contenido,
+        "estado": pregunta.estado,
+        "activa": pregunta.activa,
+        "mensaje": "Pregunta actualizada"
+    }
+
+
+@router.delete("/preguntas/{pregunta_id}")
+def eliminar_pregunta(
+    pregunta_id: int,
+    db: Session = Depends(get_db)
+):
+    """Elimina una pregunta."""
+    from app.models.respuesta import Respuesta
+    
+    pregunta = db.query(Pregunta).filter(Pregunta.id == pregunta_id).first()
+    
+    if not pregunta:
+        raise HTTPException(status_code=404, detail="Pregunta no encontrada")
+    
+    # Verificar si tiene respuestas
+    num_respuestas = db.query(Respuesta).filter(Respuesta.pregunta_id == pregunta_id).count()
+    
+    if num_respuestas > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No se puede eliminar: la pregunta tiene {num_respuestas} respuestas registradas. Puedes desactivarla en su lugar."
+        )
+    
+    # Eliminar reportes asociados
+    from app.models.pregunta import Reporte
+    db.query(Reporte).filter(Reporte.pregunta_id == pregunta_id).delete()
+    
+    # Eliminar pregunta
+    db.delete(pregunta)
+    db.commit()
+    
+    return {"mensaje": "Pregunta eliminada", "pregunta_id": pregunta_id}
+
+
+@router.post("/preguntas")
+def crear_pregunta(
+    pregunta_data: PreguntaCreate,
+    db: Session = Depends(get_db)
+):
+    """Crea una pregunta manualmente."""
+    
+    # Verificar que el tema existe
+    tema = db.query(Tema).filter(Tema.id == pregunta_data.tema_id).first()
+    if not tema:
+        raise HTTPException(status_code=404, detail="Tema no encontrado")
+    
+    # Obtener temario_id
+    bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
+    temario_id = bloque.temario_id if bloque else None
+    
+    # Convertir opciones a dict
+    opciones = [op.model_dump() for op in pregunta_data.opciones]
+    
+    # Validar opciones
+    if len(opciones) < 2:
+        raise HTTPException(status_code=400, detail="Debe haber al menos 2 opciones")
+    
+    correctas = sum(1 for op in opciones if op.get("correcta", False))
+    if correctas != 1:
+        raise HTTPException(status_code=400, detail="Debe haber exactamente 1 opción correcta")
+    
+    contenido = {
+        "enunciado": pregunta_data.enunciado,
+        "opciones": opciones,
+        "explicacion": pregunta_data.explicacion
+    }
+    
+    pregunta = Pregunta(
+        tema_id=pregunta_data.tema_id,
+        temario_id=temario_id,
+        contenido=contenido,
+        estado="pendiente",
+        activa=False
+    )
+    
+    db.add(pregunta)
+    db.commit()
+    db.refresh(pregunta)
+    
+    return {
+        "id": pregunta.id,
+        "tema_id": pregunta.tema_id,
+        "contenido": pregunta.contenido,
+        "estado": pregunta.estado,
+        "mensaje": "Pregunta creada"
+    }
 @router.get("/preguntas/filtrar")
 def filtrar_preguntas(
     estado: str = None,

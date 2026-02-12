@@ -99,3 +99,112 @@ def obtener_estadisticas(usuario_id: int, db: Session = Depends(get_db)):
     """Obtiene estadísticas del usuario."""
     
     return user_service.obtener_estadisticas(db, usuario_id)
+# CRUD Usuarios (complemento a los existentes)
+
+@router.put("/{usuario_id}")
+def editar_usuario(
+    usuario_id: int,
+    nombre: str = None,
+    email: str = None,
+    temario_id: int = None,
+    db: Session = Depends(get_db)
+):
+    """Edita el perfil de un usuario."""
+    from app.models.tema import Temario
+    
+    usuario = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    
+    if nombre is not None:
+        usuario.nombre = nombre
+    
+    if email is not None:
+        # Verificar que el email no esté en uso por otro usuario
+        email_existente = db.query(Usuario).filter(
+            Usuario.email == email,
+            Usuario.id != usuario_id
+        ).first()
+        
+        if email_existente:
+            raise HTTPException(status_code=400, detail="El email ya está en uso")
+        
+        usuario.email = email
+    
+    if temario_id is not None:
+        # Verificar que el temario existe
+        temario = db.query(Temario).filter(Temario.id == temario_id).first()
+        if not temario:
+            raise HTTPException(status_code=400, detail="Temario no encontrado")
+        
+        usuario.temario_id = temario_id
+    
+    db.commit()
+    db.refresh(usuario)
+    
+    # Obtener nombre del temario
+    temario_nombre = None
+    if usuario.temario_id:
+        temario = db.query(Temario).filter(Temario.id == usuario.temario_id).first()
+        temario_nombre = temario.nombre if temario else None
+    
+    return {
+        "id": usuario.id,
+        "email": usuario.email,
+        "nombre": usuario.nombre,
+        "temario_id": usuario.temario_id,
+        "temario_nombre": temario_nombre,
+        "mensaje": "Usuario actualizado"
+    }
+
+
+@router.put("/{usuario_id}/password")
+def cambiar_password(
+    usuario_id: int,
+    password_actual: str,
+    password_nuevo: str,
+    db: Session = Depends(get_db)
+):
+    """Cambia la contraseña de un usuario."""
+    
+    usuario = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    
+    # Verificar password actual
+    if not user_service.verificar_password(password_actual, usuario.password_hash):
+        raise HTTPException(status_code=400, detail="Contraseña actual incorrecta")
+    
+    # Actualizar password
+    usuario.password_hash = user_service.hashear_password(password_nuevo)
+    db.commit()
+    
+    return {"mensaje": "Contraseña actualizada"}
+
+
+@router.delete("/{usuario_id}")
+def eliminar_usuario(
+    usuario_id: int,
+    db: Session = Depends(get_db)
+):
+    """Elimina un usuario y sus datos asociados."""
+    from app.models.respuesta import Respuesta, SesionTest
+    
+    usuario = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    
+    # Eliminar respuestas
+    db.query(Respuesta).filter(Respuesta.usuario_id == usuario_id).delete()
+    
+    # Eliminar sesiones de test
+    db.query(SesionTest).filter(SesionTest.usuario_id == usuario_id).delete()
+    
+    # Eliminar usuario
+    db.delete(usuario)
+    db.commit()
+    
+    return {"mensaje": "Usuario eliminado", "usuario_id": usuario_id}
