@@ -76,5 +76,11 @@ class UserService:
             "porcentaje_acierto": round(porcentaje, 1)
         }
 
+    def verificar_password(self, password: str, password_hash: str) -> bool:
+        """Verifica si el password coincide con el hash."""
+        return pwd_context.verify(password, password_hash)
 
+    def hashear_password(self, password: str) -> str:
+        """Genera el hash de un password."""
+        return pwd_context.hash(password)
 user_service = UserService()
