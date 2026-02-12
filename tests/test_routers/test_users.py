@@ -110,3 +110,71 @@ class TestUsersRouter:
         assert "total_tests" in data
         assert "total_respuestas" in data
         assert "porcentaje_acierto" in data
+    # Tests CRUD Usuario adicionales
+
+    def test_editar_usuario(self, client, usuario):
+        """Debe editar el perfil del usuario."""
+        response = client.put(
+            f"/users/{usuario.id}",
+            params={"nombre": "Nombre Editado"}
+        )
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert data["nombre"] == "Nombre Editado"
+
+    def test_editar_usuario_temario(self, client, usuario, temario):
+        """Debe cambiar el temario del usuario."""
+        response = client.put(
+            f"/users/{usuario.id}",
+            params={"temario_id": temario.id}
+        )
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert data["temario_id"] == temario.id
+
+    def test_cambiar_password(self, client, usuario):
+        """Debe cambiar la contraseña."""
+        response = client.put(
+            f"/users/{usuario.id}/password",
+            params={"password_actual": "password123", "password_nuevo": "newpassword456"}
+        )
+        
+        assert response.status_code == 200
+        
+        # Verificar que el nuevo password funciona
+        response_login = client.post("/users/login", json={
+            "email": "test@test.com",
+            "password": "newpassword456"
+        })
+        assert response_login.status_code == 200
+
+    def test_cambiar_password_incorrecto(self, client, usuario):
+        """No debe cambiar contraseña si la actual es incorrecta."""
+        response = client.put(
+            f"/users/{usuario.id}/password",
+            params={"password_actual": "wrongpassword", "password_nuevo": "newpassword"}
+        )
+        
+        assert response.status_code == 400
+
+    def test_eliminar_usuario(self, client, db):
+        """Debe eliminar un usuario."""
+        from app.models.usuario import Usuario
+        from passlib.context import CryptContext
+        pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+        
+        usuario = Usuario(
+            email="eliminar@test.com",
+            nombre="Para eliminar",
+            password_hash=pwd_context.hash("password")
+        )
+        db.add(usuario)
+        db.commit()
+        db.refresh(usuario)
+        
+        response = client.delete(f"/users/{usuario.id}")
+        
+        assert response.status_code == 200
+        assert response.json()["mensaje"] == "Usuario eliminado"
