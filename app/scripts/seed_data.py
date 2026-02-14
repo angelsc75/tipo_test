@@ -10,7 +10,7 @@ def cargar_datos():
     try:
         # Crear temario
         temario = Temario(
-            nombre="Auxiliar Técnico Informático 2005",
+            nombre="Auxiliar Técnico Informático 2025",
             descripcion="Temario completo para oposiciones Auxiliar Técnico Informático"
         )
         db.add(temario)
@@ -23,7 +23,6 @@ def cargar_datos():
             temario_id=temario.id,
             numero=1,
             nombre="Organización del Estado y Administración electrónica",
-            descripcion="Constitución, órganos del Estado y administración electrónica",
             orden=1
         )
         db.add(bloque)
