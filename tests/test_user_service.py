@@ -140,3 +140,53 @@ class TestUserService:
         assert stats["total_respuestas"] == 5
         assert stats["respuestas_correctas"] == 4
         assert stats["porcentaje_acierto"] == 80.0
+        
+    def test_registro_admin_sin_temario(self, client):
+        """Admin puede registrarse sin temario."""
+        response = client.post("/users/registro", json={
+            "email": "admin@admin.com",
+            "nombre": "Admin",
+            "password": "admin123"
+        })
+        
+        assert response.status_code == 201
+        data = response.json()
+        assert data["email"] == "admin@admin.com"
+        assert data["is_admin"] == True
+        assert data["temario_id"] is None
+
+    def test_registro_usuario_normal_requiere_temario(self, client):
+        """Usuario normal sin temario se registra pero con temario_id=None."""
+        response = client.post("/users/registro", json={
+            "email": "normal@test.com",
+            "nombre": "Normal",
+            "password": "password123"
+        })
+        
+        # Se permite el registro pero sin temario
+        assert response.status_code == 201
+        data = response.json()
+        assert data["is_admin"] == False
+
+    def test_login_admin(self, client, admin):
+        """Admin puede hacer login y devuelve is_admin=True."""
+        response = client.post("/users/login", json={
+            "email": "admin@admin.com",
+            "password": "admin123"
+        })
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert data["is_admin"] == True
+        assert data["temario_id"] is None
+
+    def test_login_usuario_normal(self, client, usuario):
+        """Usuario normal devuelve is_admin=False."""
+        response = client.post("/users/login", json={
+            "email": "test@test.com",
+            "password": "password123"
+        })
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert data["is_admin"] == False

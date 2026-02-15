@@ -184,6 +184,23 @@ def usuario_con_temario(db, temario):
     db.refresh(usuario)
     return usuario
 
+@pytest.fixture
+def admin(db):
+    """Crea un usuario admin de prueba."""
+    from passlib.context import CryptContext
+    pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+    
+    admin = Usuario(
+        email="admin@admin.com",
+        nombre="Admin Test",
+        password_hash=pwd_context.hash("admin123"),
+        temario_id=None,
+        is_admin=True
+    )
+    db.add(admin)
+    db.commit()
+    db.refresh(admin)
+    return admin
 
 @pytest.fixture
 def preguntas(db, tema, temario):

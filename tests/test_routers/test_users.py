@@ -56,6 +56,32 @@ class TestUsersRouter:
         
         assert response.status_code == 422
     
+    def test_registro_admin_sin_temario(self, client):
+        """Admin puede registrarse sin temario."""
+        response = client.post("/users/registro", json={
+            "email": "admin@admin.com",
+            "nombre": "Admin",
+            "password": "admin123"
+        })
+        
+        assert response.status_code == 201
+        data = response.json()
+        assert data["email"] == "admin@admin.com"
+        assert data["is_admin"] == True
+        assert data["temario_id"] is None
+    
+    def test_registro_usuario_normal_sin_temario(self, client):
+        """Usuario normal puede registrarse sin temario."""
+        response = client.post("/users/registro", json={
+            "email": "normal@test.com",
+            "nombre": "Normal",
+            "password": "password123"
+        })
+        
+        assert response.status_code == 201
+        data = response.json()
+        assert data["is_admin"] == False
+    
     def test_login_exitoso(self, client, usuario):
         """Debe autenticar correctamente."""
         response = client.post("/users/login", json={
@@ -86,6 +112,29 @@ class TestUsersRouter:
         
         assert response.status_code == 401
     
+    def test_login_admin(self, client, admin):
+        """Admin puede hacer login y devuelve is_admin=True."""
+        response = client.post("/users/login", json={
+            "email": "admin@admin.com",
+            "password": "admin123"
+        })
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert data["is_admin"] == True
+        assert data["temario_id"] is None
+    
+    def test_login_usuario_normal_is_admin_false(self, client, usuario):
+        """Usuario normal devuelve is_admin=False."""
+        response = client.post("/users/login", json={
+            "email": "test@test.com",
+            "password": "password123"
+        })
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert data["is_admin"] == False
+    
     def test_obtener_usuario(self, client, usuario):
         """Debe obtener usuario por ID."""
         response = client.get(f"/users/{usuario.id}")
@@ -110,6 +159,7 @@ class TestUsersRouter:
         assert "total_tests" in data
         assert "total_respuestas" in data
         assert "porcentaje_acierto" in data
+
     # Tests CRUD Usuario adicionales
 
     def test_editar_usuario(self, client, usuario):
