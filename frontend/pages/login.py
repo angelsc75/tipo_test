@@ -22,7 +22,8 @@ def pagina_login():
                     json={"email": email, "password": password}
                 )
                 if response.status_code == 200:
-                    st.session_state.usuario = response.json()
+                    usuario = response.json()
+                    st.session_state.usuario = usuario
                     cambiar_pagina("menu")
                     st.rerun()
                 else:
