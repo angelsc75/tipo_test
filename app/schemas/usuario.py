@@ -7,7 +7,7 @@ class UsuarioCreate(BaseModel):
     email: EmailStr
     nombre: str
     password: str
-    temario_id: int
+    temario_id: Optional[int] = None
 
 
 class UsuarioLogin(BaseModel):
@@ -19,8 +19,9 @@ class UsuarioResponse(BaseModel):
     id: int
     email: str
     nombre: str
-    temario_id: Optional[int]
+    temario_id: Optional[int] = None
     temario_nombre: Optional[str] = None
+    is_admin: bool = False
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
