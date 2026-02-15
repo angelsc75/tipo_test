@@ -11,49 +11,35 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("/registro", status_code=status.HTTP_201_CREATED)
-def registro(usuario_data: UsuarioCreate, db: Session = Depends(get_db)):
+def registrar_usuario(
+    usuario_data: UsuarioCreate,
+    db: Session = Depends(get_db)
+):
     """Registra un nuevo usuario."""
     
     # Verificar si el email ya existe
-    existe = db.query(Usuario).filter(Usuario.email == usuario_data.email).first()
-    if existe:
+    usuario_existente = db.query(Usuario).filter(
+        Usuario.email == usuario_data.email
+    ).first()
+    
+    if usuario_existente:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="El email ya está registrado"
         )
     
-    # Verificar que el temario existe
-    temario = db.query(Temario).filter(Temario.id == usuario_data.temario_id).first()
-    if not temario:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Temario no encontrado"
-        )
+    # Verificar temario solo si no es admin
+    if usuario_data.temario_id:
+        temario = db.query(Temario).filter(Temario.id == usuario_data.temario_id).first()
+        if not temario:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Temario no encontrado"
+            )
     
     usuario = user_service.crear_usuario(db, usuario_data)
     
-    return {
-        "id": usuario.id,
-        "email": usuario.email,
-        "nombre": usuario.nombre,
-        "temario_id": usuario.temario_id,
-        "temario_nombre": temario.nombre
-    }
-
-
-@router.post("/login")
-def login(credentials: UsuarioLogin, db: Session = Depends(get_db)):
-    """Inicia sesión."""
-    
-    usuario = user_service.autenticar_usuario(db, credentials.email, credentials.password)
-    
-    if not usuario:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email o contraseña incorrectos"
-        )
-    
-    # Obtener nombre del temario
+    # Obtener nombre del temario si existe
     temario_nombre = None
     if usuario.temario_id:
         temario = db.query(Temario).filter(Temario.id == usuario.temario_id).first()
@@ -64,7 +50,40 @@ def login(credentials: UsuarioLogin, db: Session = Depends(get_db)):
         "email": usuario.email,
         "nombre": usuario.nombre,
         "temario_id": usuario.temario_id,
-        "temario_nombre": temario_nombre
+        "temario_nombre": temario_nombre,
+        "is_admin": usuario.is_admin,
+        "created_at": usuario.created_at
+    }
+
+
+@router.post("/login")
+def login(
+    credentials: UsuarioLogin,
+    db: Session = Depends(get_db)
+):
+    """Autentica un usuario."""
+    
+    usuario = user_service.autenticar_usuario(db, credentials.email, credentials.password)
+    
+    if not usuario:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Credenciales incorrectas"
+        )
+    
+    # Obtener nombre del temario si existe
+    temario_nombre = None
+    if usuario.temario_id:
+        temario = db.query(Temario).filter(Temario.id == usuario.temario_id).first()
+        temario_nombre = temario.nombre if temario else None
+    
+    return {
+        "id": usuario.id,
+        "email": usuario.email,
+        "nombre": usuario.nombre,
+        "temario_id": usuario.temario_id,
+        "temario_nombre": temario_nombre,
+        "is_admin": usuario.is_admin
     }
 
 
