@@ -17,11 +17,15 @@ class UserService:
         
         password_hash = pwd_context.hash(usuario_data.password)
         
+        # Determinar si es admin por el email
+        is_admin = usuario_data.email == "admin@admin.com"
+        
         usuario = Usuario(
             email=usuario_data.email,
             nombre=usuario_data.nombre,
             password_hash=password_hash,
-            temario_id=usuario_data.temario_id
+            temario_id=usuario_data.temario_id,
+            is_admin=is_admin
         )
         
         db.add(usuario)
