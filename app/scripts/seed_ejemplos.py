@@ -11,16 +11,15 @@ import sys
 sys.path.append(".")
 
 from app.database import SessionLocal
-from app.models.tema import Tema
+from app.models.tema import Tema, Bloque, Temario
 from app.models.pregunta import Pregunta
 
 # Preguntas de ejemplo del examen TAI 2024 - Bloque I
-# Solo preguntas 1-18 que corresponden a los temas del Bloque I
-
 PREGUNTAS_EJEMPLO = [
     # Tema 1: Constitución Española - Derechos y deberes, Corona
     {
         "tema_num": 1,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "¿Cuál de los siguientes derechos recogidos en el Capítulo Segundo del Título I de la Constitución Española NO forma parte de los Derechos Fundamentales y Libertades Públicas (Artículos 15 a 29)?",
             "opciones": [
@@ -35,6 +34,7 @@ PREGUNTAS_EJEMPLO = [
     },
     {
         "tema_num": 1,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "Según el Título I, Capítulo Cuarto, \"De las garantías de las libertades y derechos fundamentales\" de la Constitución Española de 1978, señale la opción correcta:",
             "opciones": [
@@ -49,6 +49,7 @@ PREGUNTAS_EJEMPLO = [
     },
     {
         "tema_num": 1,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "Señale la respuesta INCORRECTA de acuerdo con el Título II, artículo 62 de la Constitución Española de 1978. Corresponde al Rey:",
             "opciones": [
@@ -64,6 +65,7 @@ PREGUNTAS_EJEMPLO = [
     # Tema 2: Cortes Generales, Tribunal Constitucional, Defensor del Pueblo
     {
         "tema_num": 2,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "¿Quién puede ser elegido Defensor del Pueblo, según la Ley Orgánica 3/1981, de 6 de abril?",
             "opciones": [
@@ -78,6 +80,7 @@ PREGUNTAS_EJEMPLO = [
     },
     {
         "tema_num": 2,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "Según el artículo 71 de la Constitución Española de 1978, ¿quién es el competente en las causas contra Diputados y Senadores?",
             "opciones": [
@@ -92,6 +95,7 @@ PREGUNTAS_EJEMPLO = [
     },
     {
         "tema_num": 2,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "Según el Título III \"De las Cortes Generales\" de la Constitución Española de 1978, las Cámaras podrán:",
             "opciones": [
@@ -106,6 +110,7 @@ PREGUNTAS_EJEMPLO = [
     },
     {
         "tema_num": 2,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "Según lo establecido en el artículo 159 de la Constitución Española de 1978, los miembros del Tribunal Constitucional serán designados por períodos de:",
             "opciones": [
@@ -121,6 +126,7 @@ PREGUNTAS_EJEMPLO = [
     # Tema 3: El Gobierno
     {
         "tema_num": 3,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "El Gobierno se rige, en su organización y funcionamiento, entre otras, por la Ley:",
             "opciones": [
@@ -133,81 +139,10 @@ PREGUNTAS_EJEMPLO = [
             "fuente": "Examen TAI 2024 - Pregunta 8"
         }
     },
-    {
-        "tema_num": 3,
-        "pregunta": {
-            "enunciado": "La Constitución Española de 1978 en su artículo 113 establece que:",
-            "opciones": [
-                {"texto": "El Congreso de los Diputados puede exigir la responsabilidad jurídica del Gobierno mediante la adopción por mayoría absoluta de la moción de censura.", "correcta": False},
-                {"texto": "El Congreso de los Diputados puede exigir la responsabilidad política del Gobierno mediante la adopción por mayoría simple de la moción de censura.", "correcta": False},
-                {"texto": "El Congreso de los Diputados puede exigir la responsabilidad civil del Gobierno mediante la adopción por mayoría absoluta de la moción de censura.", "correcta": False},
-                {"texto": "El Congreso de los Diputados puede exigir la responsabilidad política del Gobierno mediante la adopción por mayoría absoluta de la moción de censura.", "correcta": True}
-            ],
-            "explicacion": "Según el artículo 113 CE, el Congreso puede exigir la responsabilidad política del Gobierno mediante moción de censura adoptada por mayoría absoluta.",
-            "fuente": "Examen TAI 2024 - Pregunta 9"
-        }
-    },
-    # Tema 4: EBEP, Transparencia, Agenda 2030
-    {
-        "tema_num": 4,
-        "pregunta": {
-            "enunciado": "Señale la respuesta correcta sobre la solicitud de acceso a la información pública que recoge el artículo 17 de la Ley 19/2013, de 9 de diciembre, de transparencia, acceso a la información pública y buen gobierno:",
-            "opciones": [
-                {"texto": "Sólo se podrá presentar en castellano.", "correcta": False},
-                {"texto": "Es obligatorio indicar una dirección de contacto electrónica, a efectos de comunicaciones.", "correcta": False},
-                {"texto": "Deberá dirigirse al titular del órgano administrativo o entidad que posea la información.", "correcta": True},
-                {"texto": "Deberá motivarse.", "correcta": False}
-            ],
-            "explicacion": "Según el artículo 17 de la Ley 19/2013, la solicitud deberá dirigirse al titular del órgano administrativo o entidad que posea la información.",
-            "fuente": "Examen TAI 2024 - Pregunta 12"
-        }
-    },
-    # Tema 6: Sociedad de la información, firma electrónica, DNI-e
-    {
-        "tema_num": 6,
-        "pregunta": {
-            "enunciado": "Tal y como se recoge en la Resolución de 14 de diciembre de 2015, de la Dirección de Tecnologías de la Información y las Comunicaciones, por la que se establecen las prescripciones técnicas necesarias para el desarrollo y aplicación del sistema Cl@ve, señale la respuesta correcta:",
-            "opciones": [
-                {"texto": "Es un sistema que está dirigido a los ciudadanos que cumplan con los requisitos indicados en las Prescripciones Técnicas.", "correcta": False},
-                {"texto": "Ofrece tres niveles de garantía de registro asociados a la forma y a las garantías que ofrezca la comunicación de la información de registro por parte del ciudadano.", "correcta": False},
-                {"texto": "Proporcionará a los usuarios tres modalidades de identificación electrónica basadas en el uso de claves concertadas.", "correcta": False},
-                {"texto": "Permitirá también el acceso a servicios de firma electrónica, en particular, a servicios de firma de documentos electrónicos mediante certificados electrónicos centralizados.", "correcta": True}
-            ],
-            "explicacion": "El sistema Cl@ve permite el acceso a servicios de firma electrónica mediante certificados electrónicos centralizados.",
-            "fuente": "Examen TAI 2024 - Pregunta 11"
-        }
-    },
-    {
-        "tema_num": 6,
-        "pregunta": {
-            "enunciado": "Indique la respuesta correcta sobre la vigencia que tienen los certificados electrónicos reconocidos incorporados al documento nacional de identidad, según la legislación vigente:",
-            "opciones": [
-                {"texto": "No podrá ser superior a tres años.", "correcta": False},
-                {"texto": "No podrá ser superior a cuatro años.", "correcta": False},
-                {"texto": "No podrá ser superior a cinco años.", "correcta": True},
-                {"texto": "No podrá ser superior a seis años.", "correcta": False}
-            ],
-            "explicacion": "La vigencia de los certificados electrónicos del DNI-e no podrá ser superior a cinco años.",
-            "fuente": "Examen TAI 2024 - Pregunta 13"
-        }
-    },
-    {
-        "tema_num": 6,
-        "pregunta": {
-            "enunciado": "La Ley 56/2007, de 28 de diciembre, de Medidas de Impulso de la Sociedad de la Información, ¿qué establece sobre la factura electrónica en el artículo 1?",
-            "opciones": [
-                {"texto": "Los formatos estructurados de las facturas electrónicas permitirán su visualización y emisión en las distintas lenguas oficiales existentes y en inglés, con la finalidad de garantizar los derechos de los usuarios nacionales y extranjeros.", "correcta": False},
-                {"texto": "Los formatos estructurados de las facturas electrónicas permitirán su visualización y emisión en las distintas lenguas oficiales existentes, con la finalidad de garantizar los derechos de los usuarios.", "correcta": True},
-                {"texto": "No trata en ningún artículo sobre la factura electrónica.", "correcta": False},
-                {"texto": "La factura electrónica solo se utilizará en contratación, estando excluida de la justificación de ayudas y subvenciones.", "correcta": False}
-            ],
-            "explicacion": "Según la Ley 56/2007, los formatos de facturas electrónicas permitirán su visualización en las distintas lenguas oficiales existentes.",
-            "fuente": "Examen TAI 2024 - Pregunta 14"
-        }
-    },
     # Tema 7: Protección de datos
     {
         "tema_num": 7,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "¿Qué principio relativo al tratamiento de datos personales definido en el Reglamento (UE) 2016/679 del Parlamento Europeo y del Consejo, de 27 de abril de 2016, se refiere a que los datos serán adecuados, pertinentes y limitados a lo necesario en relación con los fines para los que son tratados?",
             "opciones": [
@@ -223,6 +158,7 @@ PREGUNTAS_EJEMPLO = [
     # Tema 8: Acceso electrónico, notificaciones, ENS, ENI
     {
         "tema_num": 8,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "Señale la respuesta INCORRECTA sobre el uso obligatorio de firma requerida a los interesados por parte de las Administraciones Públicas que recoge el artículo 11 de Ley 39/2015, de 1 de octubre, del Procedimiento Administrativo Común de las Administraciones Públicas:",
             "opciones": [
@@ -237,6 +173,7 @@ PREGUNTAS_EJEMPLO = [
     },
     {
         "tema_num": 8,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "Señale la respuesta correcta respecto a las notificaciones según la Ley 39/2015, de 1 de octubre, del Procedimiento Administrativo Común de las Administraciones Públicas:",
             "opciones": [
@@ -252,6 +189,7 @@ PREGUNTAS_EJEMPLO = [
     # Tema 9: Sedes electrónicas, puntos de acceso
     {
         "tema_num": 9,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "De acuerdo con el Real Decreto 203/2021, de 30 de marzo, por el que se aprueba el Reglamento de actuación y funcionamiento del sector público por medios electrónicos, ¿cuál de las siguientes opciones forma parte del contenido mínimo que debe contener una sede electrónica?",
             "opciones": [
@@ -266,6 +204,7 @@ PREGUNTAS_EJEMPLO = [
     },
     {
         "tema_num": 9,
+        "bloque_num": 1,
         "pregunta": {
             "enunciado": "Marque la respuesta correcta relacionada con el nodo eIDAS español:",
             "opciones": [
@@ -285,26 +224,48 @@ def cargar_ejemplos():
     db = SessionLocal()
     
     try:
-        # Obtener los temas del bloque I
-        temas = db.query(Tema).all()
-        temas_dict = {t.numero: t.id for t in temas}
+        # Buscar el temario TAI
+        temario = db.query(Temario).filter(
+            Temario.nombre.ilike("%Técnico%Informático%")
+        ).first()
         
-        if not temas_dict:
-            print("Error: No hay temas cargados. Ejecuta primero seed_data.py")
+        if not temario:
+            temario = db.query(Temario).first()
+        
+        if not temario:
+            print("Error: No hay temarios cargados. Ejecuta primero seed_data.py")
             return
         
-        print(f"Temas encontrados: {temas_dict}")
+        print(f"Temario encontrado: {temario.nombre} (ID: {temario.id})")
+        
+        # Obtener bloques y temas del temario
+        bloques = db.query(Bloque).filter(Bloque.temario_id == temario.id).all()
+        
+        # Crear diccionario de temas: (bloque_num, tema_num) -> tema_id
+        temas_dict = {}
+        for bloque in bloques:
+            temas = db.query(Tema).filter(Tema.bloque_id == bloque.id).all()
+            for tema in temas:
+                temas_dict[(bloque.numero, tema.numero)] = tema.id
+        
+        if not temas_dict:
+            print("Error: No hay temas cargados.")
+            return
+        
+        print(f"Temas encontrados: {len(temas_dict)}")
         
         # Cargar preguntas de ejemplo
         contador = 0
         for ejemplo in PREGUNTAS_EJEMPLO:
             tema_num = ejemplo["tema_num"]
+            bloque_num = ejemplo.get("bloque_num", 1)
             
-            if tema_num not in temas_dict:
-                print(f"Advertencia: Tema {tema_num} no encontrado, saltando pregunta")
+            key = (bloque_num, tema_num)
+            if key not in temas_dict:
+                print(f"Advertencia: Bloque {bloque_num}, Tema {tema_num} no encontrado, saltando pregunta")
                 continue
             
-            tema_id = temas_dict[tema_num]
+            tema_id = temas_dict[key]
             
             # Añadir metadata de ejemplo
             contenido = ejemplo["pregunta"].copy()
@@ -313,16 +274,20 @@ def cargar_ejemplos():
             
             pregunta = Pregunta(
                 tema_id=tema_id,
+                temario_id=temario.id,
                 contenido=contenido,
+                estado="aprobada",
                 activa=True
             )
             
             db.add(pregunta)
             contador += 1
-            print(f"Pregunta ejemplo cargada: Tema {tema_num} - {contenido['enunciado'][:50]}...")
+            print(f"✓ Pregunta ejemplo: Bloque {bloque_num}, Tema {tema_num} - {contenido['enunciado'][:50]}...")
         
         db.commit()
-        print(f"\n✓ {contador} preguntas de ejemplo cargadas correctamente")
+        print(f"\n{'='*50}")
+        print(f"✓ {contador} preguntas de ejemplo cargadas correctamente")
+        print(f"{'='*50}")
         
     except Exception as e:
         print(f"Error: {e}")
