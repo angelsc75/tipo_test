@@ -26,6 +26,11 @@ class PreguntaCreate(BaseModel):
     enunciado: str
     opciones: List[OpcionCreate]
     explicacion: Optional[str] = None
+    
+class PreguntaUpdate(BaseModel):
+    contenido: Optional[dict] = None
+    estado: Optional[str] = None
+    activa: Optional[bool] = None
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -583,10 +588,9 @@ def generar_conceptos(
 def generar_preguntas(
     tema_id: int,
     num_preguntas: int = 10,
-    num_opciones: int = 4,
     db: Session = Depends(get_db)
 ):
-    """Genera preguntas para un tema, las valida y aprueba automáticamente las válidas."""
+    """Genera preguntas para un tema usando LLM."""
     
     tema = db.query(Tema).filter(Tema.id == tema_id).first()
     
@@ -596,7 +600,9 @@ def generar_preguntas(
             detail="Tema no encontrado"
         )
     
-    if not tema.conceptos_clave:
+    # Verificar que tiene conceptos
+    conceptos = tema.conceptos_clave
+    if not conceptos:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="El tema no tiene conceptos clave. Genera los conceptos primero."
@@ -605,100 +611,94 @@ def generar_preguntas(
     # Obtener bloque y temario
     bloque = db.query(Bloque).filter(Bloque.id == tema.bloque_id).first()
     nombre_bloque = bloque.nombre if bloque else None
+    temario_id = bloque.temario_id if bloque else None
+    
     nombre_temario = None
     if bloque:
         temario = db.query(Temario).filter(Temario.id == bloque.temario_id).first()
         nombre_temario = temario.nombre if temario else None
-    # Obtener temario_id
-    temario_id = None
-    if bloque:
-        temario_id = bloque.temario_id
-    # Obtener preguntas de ejemplo para este tema
+    
+    # Obtener ejemplos reales del tema (si los hay)
     ejemplos_db = db.query(Pregunta).filter(
         Pregunta.tema_id == tema_id,
         Pregunta.activa == True
-    ).all()
+    ).limit(5).all()
     
     ejemplos_reales = []
     for ej in ejemplos_db:
-        if ej.contenido.get("es_ejemplo"):
-            ejemplos_reales.append({
-                "enunciado": ej.contenido.get("enunciado"),
-                "opciones": ej.contenido.get("opciones")
-            })
+        ejemplos_reales.append({
+            "enunciado": ej.contenido.get("enunciado"),
+            "opciones": ej.contenido.get("opciones")
+        })
     
-    # Generar preguntas
+    # Generar preguntas con LLM
     preguntas_generadas = llm_service.generar_preguntas(
         titulo_tema=tema.titulo,
-        conceptos=tema.conceptos_clave,
+        conceptos=conceptos,
         nombre_bloque=nombre_bloque,
         nombre_temario=nombre_temario,
         ejemplos_reales=ejemplos_reales if ejemplos_reales else None,
-        num_preguntas=num_preguntas,
-        num_opciones=num_opciones
+        num_preguntas=num_preguntas
     )
     
-    # Guardar, validar y aprobar automáticamente
-    aprobadas = 0
-    pendientes = 0
-    resultados = []
+    # Guardar preguntas y validarlas
+    aprobadas_auto = 0
+    pendientes_revision = 0
     
     for p in preguntas_generadas:
+        # Crear pregunta
+        pregunta = Pregunta(
+            tema_id=tema_id,
+            temario_id=temario_id,
+            contenido={
+                "enunciado": p.get("enunciado"),
+                "opciones": p.get("opciones"),
+                "explicacion": p.get("explicacion"),
+                "concepto_clave": p.get("concepto_clave")
+            },
+            estado="pendiente",
+            activa=False
+        )
+        db.add(pregunta)
+        db.flush()
+        
         # Validar con Anthropic
         validacion = llm_service.validar_pregunta(
-            pregunta=p,
+            pregunta=pregunta.contenido,
             titulo_tema=tema.titulo,
             nombre_bloque=nombre_bloque,
             nombre_temario=nombre_temario,
             ejemplos_reales=ejemplos_reales if ejemplos_reales else None
         )
         
-        # Decidir estado según validación
-        if validacion.get("valida", False) and validacion.get("confianza", 0) >= 0.8:
-            estado = "aprobada"
-            activa = True
-            aprobadas += 1
+        pregunta.validacion_llm = validacion
+        
+        # Auto-aprobar si tiene alta confianza
+        if validacion.get('valida') and validacion.get('confianza', 0) >= 0.85:
+            pregunta.estado = "aprobada"
+            pregunta.activa = True
+            aprobadas_auto += 1
         else:
-            estado = "pendiente"
-            activa = False
-            pendientes += 1
-        
-        pregunta = Pregunta(
-            temario_id=temario_id,
-            tema_id=tema_id,
-            contenido=p,
-            estado=estado,
-            activa=activa,
-            validacion_llm=validacion
-        )
-        db.add(pregunta)
-        
-        resultados.append({
-            "enunciado": p.get("enunciado", "")[:50] + "...",
-            "estado": estado,
-            "validacion": validacion
-        })
+            pendientes_revision += 1
     
     db.commit()
     
     return {
         "tema_id": tema_id,
-        "temario": nombre_temario,
-        "bloque": nombre_bloque,
-        "total": len(preguntas_generadas),
-        "aprobadas": aprobadas,
-        "pendientes_revision": pendientes,
-        "ejemplos_usados": len(ejemplos_reales),
-        "resultados": resultados
+        "tema": tema.titulo,
+        "mensaje": f"Se generaron {len(preguntas_generadas)} preguntas",
+        "resumen": {
+            "total_generadas": len(preguntas_generadas),
+            "aprobadas_auto": aprobadas_auto,
+            "pendientes_revision": pendientes_revision
+        }
     }
 # CRUD Preguntas (complemento a los existentes)
 
 @router.put("/preguntas/{pregunta_id}")
 def editar_pregunta(
     pregunta_id: int,
-    contenido: dict = None,
-    estado: str = None,
-    activa: bool = None,
+    pregunta_data: PreguntaUpdate,
     db: Session = Depends(get_db)
 ):
     """Edita una pregunta existente."""
@@ -708,22 +708,22 @@ def editar_pregunta(
     if not pregunta:
         raise HTTPException(status_code=404, detail="Pregunta no encontrada")
     
-    if contenido is not None:
+    if pregunta_data.contenido is not None:
         # Validar estructura básica del contenido
-        if "enunciado" not in contenido:
+        if "enunciado" not in pregunta_data.contenido:
             raise HTTPException(status_code=400, detail="El contenido debe tener 'enunciado'")
-        if "opciones" not in contenido:
+        if "opciones" not in pregunta_data.contenido:
             raise HTTPException(status_code=400, detail="El contenido debe tener 'opciones'")
         
-        pregunta.contenido = contenido
+        pregunta.contenido = pregunta_data.contenido
     
-    if estado is not None:
-        if estado not in ["pendiente", "aprobada", "rechazada"]:
+    if pregunta_data.estado is not None:
+        if pregunta_data.estado not in ["pendiente", "aprobada", "rechazada"]:
             raise HTTPException(status_code=400, detail="Estado debe ser: pendiente, aprobada o rechazada")
-        pregunta.estado = estado
+        pregunta.estado = pregunta_data.estado
     
-    if activa is not None:
-        pregunta.activa = activa
+    if pregunta_data.activa is not None:
+        pregunta.activa = pregunta_data.activa
     
     db.commit()
     db.refresh(pregunta)
@@ -736,7 +736,6 @@ def editar_pregunta(
         "activa": pregunta.activa,
         "mensaje": "Pregunta actualizada"
     }
-
 
 @router.delete("/preguntas/{pregunta_id}")
 def eliminar_pregunta(
