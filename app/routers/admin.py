@@ -5,32 +5,14 @@ from typing import List, Optional
 from app.database import get_db
 from app.models.tema import Temario, Bloque, Tema
 from app.models.pregunta import Pregunta, Reporte
-from app.schemas.tema import TemarioCreate, BloqueCreate, TemaCreate
-from app.schemas.pregunta import PreguntaCreate
+from app.schemas.tema import TemarioCreate, BloqueCreate, TemaCreate, TemaUpdate
+from app.schemas.pregunta import PreguntaCreate, PreguntaUpdate, OpcionCreate, PreguntaContenido
 from app.services import llm_service
-
 from app.models.usuario import Usuario
 from pydantic import BaseModel
 from typing import Optional, List
 
-class TemaUpdate(BaseModel):
-    numero: Optional[int] = None
-    titulo: Optional[str] = None
-    conceptos_clave: Optional[List[str]] = None
-class OpcionCreate(BaseModel):
-    texto: str
-    correcta: bool
 
-class PreguntaCreate(BaseModel):
-    tema_id: int
-    enunciado: str
-    opciones: List[OpcionCreate]
-    explicacion: Optional[str] = None
-    
-class PreguntaUpdate(BaseModel):
-    contenido: Optional[dict] = None
-    estado: Optional[str] = None
-    activa: Optional[bool] = None
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 

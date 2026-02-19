@@ -55,3 +55,8 @@ class TemaResponse(TemaBase):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+class TemaUpdate(BaseModel):
+    numero: Optional[int] = None
+    titulo: Optional[str] = None
+    conceptos_clave: Optional[List[str]] = None
