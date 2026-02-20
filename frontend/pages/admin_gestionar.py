@@ -9,8 +9,8 @@ def pagina_gestionar_preguntas():
     """Gestión y edición de preguntas."""
     st.subheader("Gestionar Preguntas")
     
-    # Filtros
-    col1, col2, col3 = st.columns(3)
+    # Filtros en fila
+    col1, col2, col3, col4 = st.columns(4)
     
     with col1:
         filtro_estado = st.selectbox(
@@ -22,30 +22,43 @@ def pagina_gestionar_preguntas():
     with col2:
         # Selector de temario
         response_temarios = requests.get(f"{API_URL}/tests/temarios")
-        temarios_opciones = {"Todos": None}
+        temarios_opciones = {"Todos los temarios": None}
+        temarios_data = {}
         if response_temarios.status_code == 200:
             for t in response_temarios.json():
                 temarios_opciones[t['nombre'][:30]] = t['id']
+                temarios_data[t['id']] = t
         
         filtro_temario = st.selectbox("Temario", list(temarios_opciones.keys()), key="filtro_temario")
         temario_id = temarios_opciones[filtro_temario]
     
     with col3:
-        # Selector de tema si hay temario
-        tema_id = None
+        # Selector de bloque (solo si hay temario)
+        bloques_opciones = {"Todos los bloques": None}
+        bloque_id = None
+        
         if temario_id:
             response_bloques = requests.get(f"{API_URL}/tests/temarios/{temario_id}/bloques")
             if response_bloques.status_code == 200:
-                bloques = response_bloques.json()
-                todos_temas = {"Todos los temas": None}
-                for bloque in bloques:
-                    response_temas = requests.get(f"{API_URL}/tests/bloques/{bloque['id']}/temas")
-                    if response_temas.status_code == 200:
-                        for t in response_temas.json():
-                            todos_temas[f"T{t['numero']}: {t['titulo'][:25]}..."] = t['id']
-                
-                filtro_tema = st.selectbox("Tema", list(todos_temas.keys()), key="filtro_tema")
-                tema_id = todos_temas[filtro_tema]
+                for b in response_bloques.json():
+                    bloques_opciones[f"B{b['numero']}: {b['nombre'][:20]}"] = b['id']
+        
+        filtro_bloque = st.selectbox("Bloque", list(bloques_opciones.keys()), key="filtro_bloque")
+        bloque_id = bloques_opciones[filtro_bloque]
+    
+    with col4:
+        # Selector de tema (solo si hay bloque)
+        temas_opciones = {"Todos los temas": None}
+        tema_id = None
+        
+        if bloque_id:
+            response_temas = requests.get(f"{API_URL}/tests/bloques/{bloque_id}/temas")
+            if response_temas.status_code == 200:
+                for t in response_temas.json():
+                    temas_opciones[f"T{t['numero']}: {t['titulo'][:20]}..."] = t['id']
+        
+        filtro_tema = st.selectbox("Tema", list(temas_opciones.keys()), key="filtro_tema")
+        tema_id = temas_opciones[filtro_tema]
     
     # Construir params
     params = {}
@@ -56,6 +69,14 @@ def pagina_gestionar_preguntas():
     if tema_id:
         params["tema_id"] = tema_id
     
+    # Si hay bloque pero no tema, filtrar por todos los temas del bloque
+    if bloque_id and not tema_id:
+        response_temas = requests.get(f"{API_URL}/tests/bloques/{bloque_id}/temas")
+        if response_temas.status_code == 200:
+            temas_ids = [t['id'] for t in response_temas.json()]
+            if temas_ids:
+                params["tema_ids"] = ",".join(map(str, temas_ids))
+    
     # Obtener preguntas
     response = requests.get(f"{API_URL}/admin/preguntas/filtrar", params=params)
     
@@ -65,6 +86,13 @@ def pagina_gestionar_preguntas():
     
     preguntas = response.json()
     
+    # Filtrar por bloque si es necesario (filtro local)
+    if bloque_id and not tema_id:
+        response_temas = requests.get(f"{API_URL}/tests/bloques/{bloque_id}/temas")
+        if response_temas.status_code == 200:
+            temas_ids = [t['id'] for t in response_temas.json()]
+            preguntas = [p for p in preguntas if p.get('tema_id') in temas_ids]
+    
     if not preguntas:
         st.info("No hay preguntas con estos filtros")
         return
@@ -72,7 +100,7 @@ def pagina_gestionar_preguntas():
     st.write(f"**{len(preguntas)} preguntas encontradas**")
     
     # Mostrar preguntas
-    for p in preguntas[:20]:  # Limitar a 20 para rendimiento
+    for p in preguntas[:30]:  # Limitar a 30 para rendimiento
         _mostrar_pregunta_editable(p)
 
 
