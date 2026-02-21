@@ -17,5 +17,6 @@ def pagina_inicio():
     
     with col2:
         if st.button("Registrarse", use_container_width=True):
-            cambiar_pagina("registro")
+            # metodo comentado para controlar usuarios en despliegue
+            # cambiar_pagina("registro")
             st.rerun()
