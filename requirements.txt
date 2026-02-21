@@ -11,6 +11,6 @@ pydantic[email]
 streamlit
 requests
 bcrypt==4.0.1
-pytest p
+pytest
 pytest-asyncio
 python-multipart-0.0.22
