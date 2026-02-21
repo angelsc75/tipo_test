@@ -1,5 +1,10 @@
 """Configuración del frontend."""
 import os
 
-API_URL = os.getenv("API_URL", "http://localhost:8000")
 
+
+try:
+    import streamlit as st
+    API_URL = st.secrets.get("API_URL", os.getenv("API_URL", "http://localhost:8000"))
+except:
+    API_URL = os.getenv("API_URL", "http://localhost:8000")
