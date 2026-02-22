@@ -19,9 +19,9 @@ from app.services import llm_service
 CONFIGURACION = [
     #{"temario": "Técnico", "bloque": 4, "preguntas_por_tema": 25},
     
-    {"temario": "Administrativo", "bloque": 1, "preguntas_por_tema": 25},
-    {"temario": "Administrativo", "bloque": 2, "preguntas_por_tema": 25},
-
+    #{"temario": "Administrativo", "bloque": 1, "preguntas_por_tema": 25},
+    #{"temario": "Administrativo", "bloque": 2, "preguntas_por_tema": 25},
+    {"temario": "Museos", "bloque": 1, "preguntas_por_tema": 25},
 ]
 
 
