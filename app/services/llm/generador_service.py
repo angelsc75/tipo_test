@@ -52,9 +52,47 @@ class GeneradorService:
     def _construir_contexto(self, nombre_temario: str, nombre_bloque: str) -> str:
         """Construye el contexto según temario y bloque."""
         contexto_bloque = ""
-        es_aux_admin = nombre_temario and "auxiliar administrativo" in nombre_temario.lower()
         
-        if es_aux_admin:
+        # Contexto para Ayudantes de Museos
+        if nombre_temario and "museos" in nombre_temario.lower():
+            contexto_bloque = """
+CONTEXTO DEL TEMARIO (Cuerpo de Ayudantes de Museos - Nivel C1):
+- Las preguntas deben contextualizarse en el ámbito de museos y patrimonio cultural
+- Nivel técnico, similar a otras oposiciones C1
+- Combinar conocimientos generales de administración con especialización cultural
+"""
+            if nombre_bloque and "legislación" in nombre_bloque.lower():
+                contexto_bloque += """
+CONTEXTO DEL BLOQUE (Legislación):
+- Para temas generales (Constitución, procedimiento, EBEP, UE, transparencia, igualdad):
+  * Contextualizar con ejemplos del ámbito cultural cuando sea posible
+  * Mencionar competencias culturales del Estado y CC.AA.
+  * Incluir referencias a la organización del Ministerio de Cultura
+  
+- Para temas específicos de patrimonio y museos (temas 12-16):
+  * Legislación clave:
+    - Ley 16/1985, de 25 de junio, del Patrimonio Histórico Español (LPHE)
+    - Real Decreto 111/1986, de desarrollo parcial de la LPHE
+    - Reglamento de Museos de Titularidad Estatal (RD 620/1987)
+    - Real Decreto 1305/2009, Sistema Español de Museos
+  * Normativa de tráfico de bienes culturales:
+    - Convención UNESCO 1970 (tráfico ilícito)
+    - Convenio UNIDROIT 1995
+    - Reglamento (CE) 116/2009 exportación bienes culturales
+    - Reglamento (UE) 2019/880 importación bienes culturales
+  * Mecenazgo y fomento:
+    - Ley 49/2002 régimen fiscal entidades sin fines lucrativos
+    - Garantía del Estado para exposiciones temporales
+  * Categorías de protección:
+    - Bienes de Interés Cultural (BIC)
+    - Bienes incluidos en el Inventario General
+    - Bienes del Patrimonio Documental y Bibliográfico
+  * Infracciones y sanciones: arts. 75-79 LPHE
+  * Protección penal: arts. 321-324 Código Penal
+"""
+        
+        # Contexto para Auxiliar Administrativo
+        elif nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
             contexto_bloque = """
 CONTEXTO DEL TEMARIO (Auxiliar Administrativo - Nivel C2):
 - Las preguntas deben ser directas y claras
@@ -82,6 +120,8 @@ CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
 - La versión de Windows es la 11 y la de Microsoft 365 es la de escritorio.
 - Para Internet: navegadores, protocolos básicos, seguridad elemental
 """
+        
+        # Contexto para Técnico Auxiliar Informático
         else:
             if nombre_bloque:
                 if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():

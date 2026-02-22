@@ -61,9 +61,31 @@ class ValidadorService:
     def _construir_contexto(self, nombre_temario: str, nombre_bloque: str) -> str:
         """Construye el contexto según temario y bloque."""
         contexto_bloque = ""
-        es_aux_admin = nombre_temario and "auxiliar administrativo" in nombre_temario.lower()
         
-        if es_aux_admin:
+        # Contexto para Ayudantes de Museos
+        if nombre_temario and "museos" in nombre_temario.lower():
+            contexto_bloque = """
+CONTEXTO DEL TEMARIO (Cuerpo de Ayudantes de Museos - Nivel C1):
+- Las preguntas están contextualizadas en el ámbito de museos y patrimonio cultural
+- Nivel técnico similar a otras oposiciones C1
+"""
+            if nombre_bloque and "legislación" in nombre_bloque.lower():
+                contexto_bloque += """
+CONTEXTO DEL BLOQUE (Legislación):
+- Para temas generales: validar que el contenido sea correcto según la normativa vigente
+- Para temas de patrimonio y museos, verificar referencias a:
+  * Ley 16/1985 del Patrimonio Histórico Español
+  * Reglamento de Museos de Titularidad Estatal (RD 620/1987)
+  * Sistema Español de Museos (RD 1305/2009)
+  * Convención UNESCO 1970, Convenio UNIDROIT 1995
+  * Reglamentos europeos sobre tráfico de bienes culturales
+  * Categorías de protección: BIC, Inventario General
+  * Arts. 75-79 LPHE (infracciones y sanciones)
+  * Arts. 321-324 CP (protección penal del patrimonio)
+"""
+        
+        # Contexto para Auxiliar Administrativo
+        elif nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
             contexto_bloque = """
 CONTEXTO DEL TEMARIO (Auxiliar Administrativo - Nivel C2):
 - Las preguntas deben ser directas y de dificultad media
@@ -79,6 +101,8 @@ CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
 - Si se pregunta sobre Windows será sobre la versión 11 y las preguntas de Microsoft 365 
 serán sobre la versión de escritorio.
 """
+        
+        # Contexto para Técnico Auxiliar Informático
         else:
             if nombre_bloque:
                 if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():

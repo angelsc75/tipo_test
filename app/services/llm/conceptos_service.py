@@ -39,7 +39,38 @@ class ConceptosService:
         """Construye el contexto según temario y bloque."""
         contexto = ""
         
-        if nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
+        # Contexto para Ayudantes de Museos
+        if nombre_temario and "museos" in nombre_temario.lower():
+            contexto = """
+CONTEXTO DEL TEMARIO (Cuerpo de Ayudantes de Museos):
+- Oposiciones de nivel C1 (técnico)
+- Enfoque en legislación aplicada al ámbito cultural y museístico
+- Las preguntas deben contextualizarse en el ámbito de museos, patrimonio histórico y bienes culturales
+"""
+            if nombre_bloque and "legislación" in nombre_bloque.lower():
+                contexto += """
+CONTEXTO DEL BLOQUE (Legislación):
+- Para temas generales (Constitución, procedimiento administrativo, EBEP, etc.):
+  * Aplicar ejemplos del ámbito cultural cuando sea posible
+  * Mencionar competencias en materia de cultura y patrimonio
+  * Incluir referencias a la organización del Ministerio de Cultura
+  
+- Para temas específicos de patrimonio y museos (temas 12-16):
+  * Ley 16/1985, de 25 de junio, del Patrimonio Histórico Español
+  * Real Decreto 111/1986, de desarrollo de la Ley de PHE
+  * Reglamento de Museos de Titularidad Estatal (RD 620/1987)
+  * Sistema Español de Museos
+  * Convención UNESCO 1970 sobre tráfico ilícito
+  * Convenio UNIDROIT 1995
+  * Reglamento (CE) 116/2009 sobre exportación de bienes culturales
+  * Ley 9/2014 General de Telecomunicaciones (garantía del Estado)
+  * Ley 49/2002 de régimen fiscal de entidades sin fines lucrativos (mecenazgo)
+  * Categorías de protección: BIC, Inventario General, otros
+  * Infracciones y sanciones en materia de patrimonio
+"""
+        
+        # Contexto para Auxiliar Administrativo
+        elif nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
             contexto = """
 CONTEXTO DEL TEMARIO (Auxiliar Administrativo del Estado):
 - Oposiciones de nivel C2 (grupo más básico)
@@ -62,6 +93,8 @@ CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
 - Para temas de Office (Word, Excel, Access, Outlook): enfócate en funciones prácticas de uso diario
 - No profundizar en aspectos técnicos avanzados
 """
+        
+        # Contexto para Técnico Auxiliar Informático
         elif nombre_temario and "técnico" in nombre_temario.lower():
             contexto = """
 CONTEXTO DEL TEMARIO (Técnico Auxiliar de Informática):
