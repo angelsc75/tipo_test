@@ -2,45 +2,38 @@
 
 Aplicación web para la preparación de oposiciones mediante tests de tipo test. Genera preguntas automáticamente usando IA (OpenAI + Anthropic) y permite a los usuarios practicar con tests personalizados.
 
+## 🏗️ Arquitectura
+
+![Arquitectura del proyecto](images/arquitectura.png)
+
 ## 🚀 URLs de Producción
 
-- **Frontend:** [https://tipo-test.streamlit.app](https://tipotestangelsc75.streamlit.app) *(actualiza con tu URL)*
+- **Frontend:** [https://tipotest.streamlit.app](https://tipotest.streamlit.app)
 - **Backend API:** [https://tipo-test.onrender.com](https://tipo-test.onrender.com)
 - **Documentación API:** [https://tipo-test.onrender.com/docs](https://tipo-test.onrender.com/docs)
 
 ## 📋 Características
 
-- **Multi-temario:** Soporta múltiples oposiciones (TAI, Auxiliar Administrativo, etc.)
+- **Multi-temario:** Soporta múltiples oposiciones (TAI, Auxiliar Administrativo, Ayudantes de Museos, etc.)
 - **Generación automática de preguntas:** Usa OpenAI para generar preguntas y Anthropic para validarlas
 - **Modos de test:** Por tema, por bloque o simulacro completo
 - **Seguimiento de progreso:** Estadísticas por tema, bloque y evolución temporal
 - **Panel de administración:** Gestión de preguntas, reportes y estadísticas
+- **Notificaciones por email:** Alertas automáticas cuando un usuario reporta una pregunta
 - **Evita repetición:** El sistema evita mostrar preguntas respondidas recientemente
 
-## 🏗️ Arquitectura
-```
-┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│    Frontend     │────▶│     Backend     │────▶│    Supabase     │
-│   (Streamlit)   │     │    (FastAPI)    │     │  (PostgreSQL)   │
-└─────────────────┘     └─────────────────┘     └─────────────────┘
-                               │
-                               ▼
-                        ┌─────────────────┐
-                        │   OpenAI API    │
-                        │  Anthropic API  │
-                        └─────────────────┘
-```
-## Descripción
+## 🛠️ Tecnologías
 
-Tipo Test es una aplicación que permite:
-
-
-
-- **Generar preguntas tipo test** a partir de temarios de oposiciones usando LLMs (OpenAI)
-- **Validar preguntas** automáticamente con IA (Anthropic) para detectar errores
-- **Practicar tests** por tema o bloque, evitando repetir preguntas recientes
-- **Revisar resultados** con explicaciones detalladas de cada pregunta fallada
-- **Gestionar contenido** mediante un panel de administración con flujo de aprobación humana
+| Categoría | Tecnología |
+|-----------|------------|
+| **Backend** | FastAPI, Python 3.11+ |
+| **Frontend** | Streamlit |
+| **Base de datos** | PostgreSQL (Supabase) |
+| **IA - Generación** | OpenAI GPT-4o |
+| **IA - Validación** | Anthropic Claude |
+| **Email** | Resend |
+| **Despliegue Backend** | Render |
+| **Despliegue Frontend** | Streamlit Cloud |
 
 ## 📁 Estructura del Proyecto
 ```
@@ -65,6 +58,7 @@ tipo_test/
 │   │   └── admin.py
 │   ├── services/                 # Lógica de negocio
 │   │   ├── user_service.py
+│   │   ├── email_service.py
 │   │   ├── llm/
 │   │   │   ├── llm_service.py
 │   │   │   ├── conceptos_service.py
@@ -77,6 +71,7 @@ tipo_test/
 │   └── scripts/                  # Scripts de utilidad
 │       ├── seed_data.py
 │       ├── seed_aux_administrativo.py
+│       ├── seed_ayudantes_museos.py
 │       └── generar_preguntas_lote.py
 ├── frontend/                     # Frontend Streamlit
 │   ├── app.py                    # Punto de entrada
@@ -105,6 +100,8 @@ tipo_test/
 │   ├── test_test/
 │   ├── test_llm/
 │   └── test_routers/
+├── images/                       # Imágenes del proyecto
+│   └── arquitectura.png
 ├── requirements.txt
 ├── .env.example
 └── README.md
@@ -115,8 +112,9 @@ tipo_test/
 ### Requisitos
 
 - Python 3.11+
-- PostgreSQL (o usar Supabase)
+- Cuenta en Supabase (PostgreSQL)
 - Claves API de OpenAI y Anthropic
+- (Opcional) Cuenta en Resend para notificaciones
 
 ### Pasos
 
@@ -147,6 +145,8 @@ cp .env.example .env
 DATABASE_URL=postgresql://usuario:password@host:puerto/database
 OPENAI_API_KEY=sk-...
 ANTHROPIC_API_KEY=sk-ant-...
+RESEND_API_KEY=re_...
+ADMIN_EMAIL=tu_email@ejemplo.com
 ```
 
 5. **Cargar datos iniciales:**
@@ -154,6 +154,7 @@ ANTHROPIC_API_KEY=sk-ant-...
 python -m app.scripts.seed_data
 python -m app.scripts.seed_data_bloques_tecnicos
 python -m app.scripts.seed_aux_administrativo
+python -m app.scripts.seed_ayudantes_museos
 ```
 
 6. **Ejecutar backend:**
@@ -163,12 +164,13 @@ uvicorn app.main:app --reload
 
 7. **Ejecutar frontend (en otra terminal):**
 ```bash
-streamlit run frontend/app.py
+cd frontend
+streamlit run app.py
 ```
 
 ## 👤 Gestión de Usuarios
 
-El registro está deshabilitado en producción. Para crear usuarios:
+El registro público está deshabilitado. Para crear usuarios:
 
 1. Ir a `https://tipo-test.onrender.com/docs`
 2. Usar `POST /users/registro`:
@@ -182,8 +184,9 @@ El registro está deshabilitado en producción. Para crear usuarios:
 ```
 
 **Temarios disponibles:**
-- `1`: Técnico Auxiliar de Informática (TAI)
-- `2`: Auxiliar Administrativo del Estado
+- `3`: Técnico Auxiliar de Informática (TAI)
+- `4`: Auxiliar Administrativo del Estado
+- `5`: Cuerpo de Ayudantes de Museos
 
 **Crear admin:**
 ```json
@@ -193,6 +196,7 @@ El registro está deshabilitado en producción. Para crear usuarios:
   "password": "tu_password"
 }
 ```
+
 
 ## 📝 Generación de Preguntas
 
@@ -210,14 +214,29 @@ El registro está deshabilitado en producción. Para crear usuarios:
 Editar `app/scripts/generar_preguntas_lote.py`:
 ```python
 CONFIGURACION = [
-    {"temario": "Administrativo", "bloque": 1, "preguntas_por_tema": 25},
-    {"temario": "Administrativo", "bloque": 2, "preguntas_por_tema": 25},
+    {"temario": "Museos", "bloque": 1, "preguntas_por_tema": 25},
 ]
 ```
 
 Ejecutar:
 ```bash
 python -m app.scripts.generar_preguntas_lote
+```
+
+## 📧 Notificaciones
+
+El sistema envía emails automáticos al administrador cuando:
+- Un usuario reporta una pregunta
+
+Las notificaciones incluyen:
+- Datos del reporte
+- Pregunta reportada (enunciado)
+- Usuario que reporta (nombre y email)
+
+Configurar en `.env`:
+```env
+RESEND_API_KEY=re_...
+ADMIN_EMAIL=admin@ejemplo.com
 ```
 
 ## 🧪 Tests
@@ -240,6 +259,8 @@ pytest tests/ -v
    - `DATABASE_URL`
    - `OPENAI_API_KEY`
    - `ANTHROPIC_API_KEY`
+   - `RESEND_API_KEY`
+   - `ADMIN_EMAIL`
 
 ### Frontend (Streamlit Cloud)
 
@@ -248,7 +269,7 @@ pytest tests/ -v
 3. Main file path: `frontend/app.py`
 4. En Secrets añadir:
 ```toml
-API_URL = "https://tu-backend.onrender.com"
+API_URL = "https://tipo-test.onrender.com"
 ```
 
 ## 📄 Licencia
