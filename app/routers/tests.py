@@ -5,6 +5,7 @@ from typing import Optional, List
 from app.database import get_db
 from app.models.tema import Temario, Bloque, Tema
 from app.models.pregunta import Pregunta
+from app.models.usuario import Usuario
 from app.schemas.respuesta import SesionTestCreate, SesionTestResponse, RespuestaCreate, ResultadoTest
 from app.schemas.pregunta import PreguntaResponse
 from app.services import test_service
@@ -12,6 +13,9 @@ from app.models.respuesta import Respuesta, SesionTest
 from app.services import llm_service
 from app.models.pregunta import Reporte
 from sqlalchemy import Integer
+from app.services.email_service import email_service
+
+
 router = APIRouter(prefix="/tests", tags=["tests"])
 
 # Añade estos endpoints en app/routers/tests.py (al principio, después de los imports)
@@ -318,6 +322,10 @@ def generar_feedback(
     feedback = llm_service.generar_feedback(resultados, sesion.puntuacion)
     
     return {"feedback": feedback}
+
+
+
+
 @router.post("/reportar")
 def reportar_pregunta(
     pregunta_id: int,
@@ -332,6 +340,9 @@ def reportar_pregunta(
     if not pregunta:
         raise HTTPException(status_code=404, detail="Pregunta no encontrada")
     
+    # Obtener usuario
+    usuario = db.query(Usuario).filter(Usuario.id == usuario_id).first()
+    
     # Crear reporte
     reporte = Reporte(
         pregunta_id=pregunta_id,
@@ -341,5 +352,16 @@ def reportar_pregunta(
     
     db.add(reporte)
     db.commit()
+    db.refresh(reporte)
+    
+    # Enviar notificación al admin
+    email_service.notificar_reporte(
+        reporte_id=reporte.id,
+        pregunta_id=pregunta_id,
+        enunciado=pregunta.contenido.get('enunciado', 'Sin enunciado'),
+        usuario_nombre=usuario.nombre if usuario else 'Desconocido',
+        usuario_email=usuario.email if usuario else 'Desconocido',
+        comentario=comentario
+    )
     
     return {"mensaje": "Reporte enviado", "reporte_id": reporte.id}
