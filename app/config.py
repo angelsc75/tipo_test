@@ -6,7 +6,8 @@ class Settings(BaseSettings):
     openai_api_key: str
     anthropic_api_key: str
     model_config = SettingsConfigDict(env_file=".env")
-
+    resend_api_key: str = ""
+    admin_email: str = ""
 
 
 settings = Settings()
