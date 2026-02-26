@@ -1,17 +1,9 @@
 """
 Tipo Test - Frontend Streamlit
-Aplicación para preparar oposiciones con tests personalizados.
+Aplicación para preparar exámenes con tests personalizados.
 """
 
 import streamlit as st
-
-# Configuración de la página
-st.set_page_config(
-    page_title="Tipo Test",
-    page_icon="🎯",
-    layout="centered"
-)
-
 # Imports de utilidades
 from utils.session import inicializar_sesion
 
@@ -27,6 +19,16 @@ from pages.resultados import pagina_resultados
 from pages.progreso import pagina_progreso
 from pages.historial import pagina_historial
 from pages.admin import pagina_admin
+
+# Configuración de la página
+st.set_page_config(
+    page_title="Tipo Test",
+    page_icon="images/logo.png",
+    layout="centered"
+)
+st.sidebar.image("images/logo.png", width=200)
+
+
 
 
 def main():
