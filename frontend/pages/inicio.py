@@ -4,9 +4,14 @@ import streamlit as st
 from utils.session import cambiar_pagina
 
 
+
 def pagina_inicio():
-    st.title("🎯 Tipo Test")
-    st.write("Prepara tus oposiciones con tests personalizados")
+    col1, col2 = st.columns([1, 4])
+    with col1:
+        st.image("images/logo.png", width=80)
+    with col2:
+        st.title("Tipo Test")
+        st.write("Prepara tus exámenes con tests personalizados")
     
     col1, col2 = st.columns(2)
     
