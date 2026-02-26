@@ -1,4 +1,4 @@
-# <img src="images/logo.png" alt="logo" width="40"/> Tipo Test - Plataforma de Tests para Oposiciones
+# <img src="images/logo.png" alt="logo" width="40"/> Tipo Test - Plataforma de Tests para preparar Exámenes
 
 Aplicación web para la preparación de oposiciones mediante tests de tipo test. Genera preguntas automáticamente usando IA (OpenAI + Anthropic) y permite a los usuarios practicar con tests personalizados.
 
@@ -14,7 +14,7 @@ Aplicación web para la preparación de oposiciones mediante tests de tipo test.
 
 ## 📋 Características
 
-- **Multi-temario:** Soporta múltiples oposiciones (TAI, Auxiliar Administrativo, Ayudantes de Museos, etc.)
+- **Multi-temario:** Soporta múltiples temarios, en este caso de oposiciones (TAI, Auxiliar Administrativo, Ayudantes de Museos, etc.)
 - **Generación automática de preguntas:** Usa OpenAI para generar preguntas y Anthropic para validarlas
 - **Modos de test:** Por tema, por bloque o simulacro completo
 - **Seguimiento de progreso:** Estadísticas por tema, bloque y evolución temporal
