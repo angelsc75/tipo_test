@@ -1,4 +1,4 @@
-# Tipo Test - Plataforma de Tests para Oposiciones
+# <img src="images/logo.png" alt="logo" width="40"/> Tipo Test - Plataforma de Tests para Oposiciones
 
 Aplicación web para la preparación de oposiciones mediante tests de tipo test. Genera preguntas automáticamente usando IA (OpenAI + Anthropic) y permite a los usuarios practicar con tests personalizados.
 
