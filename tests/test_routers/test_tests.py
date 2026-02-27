@@ -1,6 +1,7 @@
 """Tests para el router de tests."""
 
 import pytest
+from unittest.mock import patch
 
 
 class TestTestsRouter:
@@ -146,3 +147,50 @@ class TestTestsRouter:
         assert response.status_code == 200
         data = response.json()
         assert isinstance(data, list)
+    def test_reportar_pregunta(self, client, usuario, preguntas):
+        """Debe crear un reporte de pregunta."""
+        with patch('app.routers.tests.email_service') as mock_email:
+            response = client.post(
+                "/tests/reportar",
+                params={
+                    "pregunta_id": preguntas[0].id,
+                    "usuario_id": usuario.id,
+                    "comentario": "La respuesta correcta está mal"
+                }
+            )
+            
+            assert response.status_code == 200
+            data = response.json()
+            assert data["mensaje"] == "Reporte enviado"
+            assert "reporte_id" in data
+            
+            # Verificar que se llamó al servicio de email
+            mock_email.notificar_reporte.assert_called_once()
+
+    def test_reportar_pregunta_sin_comentario(self, client, usuario, preguntas):
+        """Debe crear reporte sin comentario."""
+        with patch('app.routers.tests.email_service') as mock_email:
+            response = client.post(
+                "/tests/reportar",
+                params={
+                    "pregunta_id": preguntas[0].id,
+                    "usuario_id": usuario.id
+                }
+            )
+            
+            assert response.status_code == 200
+            assert "reporte_id" in response.json()
+
+    def test_reportar_pregunta_inexistente(self, client, usuario):
+        """Debe devolver error si la pregunta no existe."""
+        response = client.post(
+            "/tests/reportar",
+            params={
+                "pregunta_id": 99999,
+                "usuario_id": usuario.id,
+                "comentario": "Test"
+            }
+        )
+        
+        assert response.status_code == 404
+        assert "no encontrada" in response.json()["detail"]
