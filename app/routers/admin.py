@@ -155,7 +155,23 @@ def obtener_temario(
             "num_preguntas_activas": num_preguntas_activas
         }
     }
+@router.put("/temarios/{temario_id}/config-examen")
+def configurar_examen(
+    temario_id: int,
+    config: dict,
+    db: Session = Depends(get_db)
+):
+    """Configura el simulacro de examen de un temario."""
     
+    temario = db.query(Temario).filter(Temario.id == temario_id).first()
+    
+    if not temario:
+        raise HTTPException(status_code=404, detail="Temario no encontrado")
+    
+    temario.config_examen = config
+    db.commit()
+    
+    return {"mensaje": "Configuración guardada", "config_examen": config}   
 # CRUD Bloques
 
 @router.post("/bloques")

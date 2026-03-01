@@ -6,6 +6,7 @@ from pages.admin_generar import pagina_generar_preguntas
 from pages.admin_gestionar import pagina_gestionar_preguntas
 from pages.admin_reportes import pagina_admin_reportes
 from pages.admin_estadisticas import pagina_admin_estadisticas
+from pages.admin_config_examen import pagina_config_examen
 
 
 def pagina_admin():
@@ -19,9 +20,10 @@ def pagina_admin():
             st.rerun()
         return
     
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "📝 Generar Preguntas", 
         "✏️ Gestionar Preguntas", 
+        "🎯 Config. Examen",
         "🚩 Reportes", 
         "📊 Estadísticas"
     ])
@@ -33,9 +35,12 @@ def pagina_admin():
         pagina_gestionar_preguntas()
     
     with tab3:
-        pagina_admin_reportes()
+        pagina_config_examen()
     
     with tab4:
+        pagina_admin_reportes()
+    
+    with tab5:
         pagina_admin_estadisticas()
     
     st.divider()
