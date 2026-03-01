@@ -154,7 +154,8 @@ class PreguntasService:
             todas_preguntas.extend(seleccionadas)
         
         # Mezclar todas las preguntas
-        random.shuffle(todas_preguntas)
+        # Ya vienen mezcladas por bloque. se mantiene orden por bloques
+        # random.shuffle(todas_preguntas)
         
         return todas_preguntas
     
