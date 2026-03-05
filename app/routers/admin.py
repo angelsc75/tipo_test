@@ -1134,7 +1134,16 @@ def obtener_pregunta(
             detail="Pregunta no encontrada"
         )
     
-    return pregunta.contenido
+    return {
+        "id": pregunta.id,
+        "tema_id": pregunta.tema_id,
+        "enunciado": pregunta.contenido.get("enunciado"),
+        "opciones": pregunta.contenido.get("opciones"),
+        "explicacion": pregunta.contenido.get("explicacion"),
+        "estado": pregunta.estado,
+        "activa": pregunta.activa,
+        "validacion_llm": pregunta.validacion_llm
+    }
 
 
 
