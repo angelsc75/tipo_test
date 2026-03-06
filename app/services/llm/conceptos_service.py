@@ -3,6 +3,7 @@
 import json
 from openai import OpenAI
 from app.config import settings
+from app.services.llm.contextos import obtener_contexto
 
 
 class ConceptosService:
@@ -14,7 +15,7 @@ class ConceptosService:
     def extraer(self, titulo_tema: str, nombre_bloque: str = None, nombre_temario: str = None) -> dict:
         """Analiza el título del tema y extrae conceptos clave proporcionalmente."""
         
-        contexto = self._construir_contexto(nombre_temario, nombre_bloque)
+        contexto = obtener_contexto(nombre_temario, nombre_bloque, "conceptos")
         prompt = self._construir_prompt(titulo_tema, nombre_temario, nombre_bloque, contexto)
         
         response = self.openai_client.chat.completions.create(
@@ -34,107 +35,6 @@ class ConceptosService:
             raise ValueError(f"OpenAI no devolvió JSON válido: {contenido[:100]}")
         
         return resultado
-    
-    def _construir_contexto(self, nombre_temario: str, nombre_bloque: str) -> str:
-        """Construye el contexto según temario y bloque."""
-        contexto = ""
-        
-        # Contexto para Ayudantes de Museos
-        if nombre_temario and "museos" in nombre_temario.lower():
-            contexto = """
-CONTEXTO DEL TEMARIO (Cuerpo de Ayudantes de Museos):
-- Oposiciones de nivel C1 (técnico)
-- Enfoque en legislación aplicada al ámbito cultural y museístico
-- Las preguntas deben contextualizarse en el ámbito de museos, patrimonio histórico y bienes culturales
-"""
-            if nombre_bloque and "legislación" in nombre_bloque.lower():
-                contexto += """
-CONTEXTO DEL BLOQUE (Legislación):
-- Para temas generales (Constitución, procedimiento administrativo, EBEP, etc.):
-  * Aplicar ejemplos del ámbito cultural cuando sea posible
-  * Mencionar competencias en materia de cultura y patrimonio
-  * Incluir referencias a la organización del Ministerio de Cultura
-  
-- Para temas específicos de patrimonio y museos (temas 12-16):
-  * Ley 16/1985, de 25 de junio, del Patrimonio Histórico Español
-  * Real Decreto 111/1986, de desarrollo de la Ley de PHE
-  * Reglamento de Museos de Titularidad Estatal (RD 620/1987)
-  * Sistema Español de Museos
-  * Convención UNESCO 1970 sobre tráfico ilícito
-  * Convenio UNIDROIT 1995
-  * Reglamento (CE) 116/2009 sobre exportación de bienes culturales
-  * Ley 9/2014 General de Telecomunicaciones (garantía del Estado)
-  * Ley 49/2002 de régimen fiscal de entidades sin fines lucrativos (mecenazgo)
-  * Categorías de protección: BIC, Inventario General, otros
-  * Infracciones y sanciones en materia de patrimonio
-"""
-        
-        # Contexto para Auxiliar Administrativo
-        elif nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
-            contexto = """
-CONTEXTO DEL TEMARIO (Auxiliar Administrativo del Estado):
-- Oposiciones de nivel C2 (grupo más básico)
-- Preguntas más directas y menos técnicas que Técnico Auxiliar Informático
-- Enfoque práctico en procedimientos administrativos y ofimática
-"""
-            if nombre_bloque and "organización" in nombre_bloque.lower():
-                contexto += """
-CONTEXTO DEL BLOQUE (Organización pública):
-- Preguntas sobre Constitución, instituciones, procedimiento administrativo
-- Incluir artículos y plazos pero sin excesivo detalle técnico
-- Enfoque en lo más preguntado en exámenes: plazos, composición órganos, competencias
-- "Derechos fundamentales" = arts. 15-29 CE
-- "Derechos de los ciudadanos" = arts. 30-38 CE
-"""
-            elif nombre_bloque and "ofimática" in nombre_bloque.lower():
-                contexto += """
-CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
-- Este bloque se centra en: atención al ciudadano, documentos/archivos, y herramientas Office 365
-- Para temas de Office (Word, Excel, Access, Outlook): enfócate en funciones prácticas de uso diario
-- No profundizar en aspectos técnicos avanzados
-"""
-        
-        # Contexto para Técnico Auxiliar Informático
-        elif nombre_temario and "técnico" in nombre_temario.lower():
-            contexto = """
-CONTEXTO DEL TEMARIO (Técnico Auxiliar de Informática):
-- Oposiciones de nivel C1 (técnico)
-- Preguntas más técnicas y detalladas
-- Requiere conocimiento profundo de tecnología y normativa
-"""
-            if nombre_bloque and "organización" in nombre_bloque.lower():
-                contexto += """
-CONTEXTO DEL BLOQUE (Organización del Estado y Administración electrónica):
-- Preguntas sobre derecho constitucional, administrativo y normativa española
-- Incluir artículos específicos, plazos, composición de órganos
-- "Derechos fundamentales" = arts. 15-29 CE (Sección 1ª del Capítulo II)
-- "Derechos de los ciudadanos" = arts. 30-38 CE (Sección 2ª)
-- "Principios rectores" = arts. 39-52 CE (Capítulo III)
-- Incluir normativa de administración electrónica (Ley 39/2015, Ley 40/2015, ENS, ENI)
-"""
-            elif "tecnología básica" in nombre_bloque.lower():
-                contexto += """
-CONTEXTO DEL BLOQUE (Tecnología básica):
-- Hardware, software, estructuras de datos y sistemas
-- Arquitecturas, componentes, formatos, estándares
-- Datos técnicos precisos (capacidades, velocidades)
-"""
-            elif "desarrollo de sistemas" in nombre_bloque.lower():
-                contexto += """
-CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
-- Programación, bases de datos, arquitecturas de software
-- SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
-- Conceptos de POO, normalización, metodologías ágiles
-"""
-            elif "sistemas y comunicaciones" in nombre_bloque.lower():
-                contexto += """
-CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
-- Administración de sistemas, redes y seguridad
-- TCP/IP, modelo OSI, protocolos, puertos, comandos
-- Seguridad, cifrado, VPN, firewalls
-"""
-        
-        return contexto
     
     def _construir_prompt(self, titulo_tema: str, nombre_temario: str, nombre_bloque: str, contexto: str) -> str:
         """Construye el prompt para extraer conceptos."""
