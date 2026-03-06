@@ -4,6 +4,7 @@ import json
 from typing import List, Optional
 from openai import OpenAI
 from app.config import settings
+from app.services.llm.contextos import obtener_contexto
 
 
 class GeneradorService:
@@ -24,7 +25,7 @@ class GeneradorService:
     ) -> List[dict]:
         """Genera preguntas tipo test usando OpenAI."""
         
-        contexto_bloque = self._construir_contexto(nombre_temario, nombre_bloque)
+        contexto_bloque = obtener_contexto(nombre_temario, nombre_bloque, "generador")
         ejemplos_texto = self._construir_ejemplos(ejemplos_reales)
         prompt = self._construir_prompt(
             titulo_tema, conceptos, nombre_temario, nombre_bloque,
@@ -48,116 +49,6 @@ class GeneradorService:
             raise ValueError(f"OpenAI no devolvió JSON válido")
         
         return preguntas
-    
-    def _construir_contexto(self, nombre_temario: str, nombre_bloque: str) -> str:
-        """Construye el contexto según temario y bloque."""
-        contexto_bloque = ""
-        
-        # Contexto para Ayudantes de Museos
-        if nombre_temario and "museos" in nombre_temario.lower():
-            contexto_bloque = """
-CONTEXTO DEL TEMARIO (Cuerpo de Ayudantes de Museos - Nivel C1):
-- Las preguntas deben contextualizarse en el ámbito de museos y patrimonio cultural
-- Nivel técnico, similar a otras oposiciones C1
-- Combinar conocimientos generales de administración con especialización cultural
-"""
-            if nombre_bloque and "legislación" in nombre_bloque.lower():
-                contexto_bloque += """
-CONTEXTO DEL BLOQUE (Legislación):
-- Para temas generales (Constitución, procedimiento, EBEP, UE, transparencia, igualdad):
-  * Contextualizar con ejemplos del ámbito cultural cuando sea posible
-  * Mencionar competencias culturales del Estado y CC.AA.
-  * Incluir referencias a la organización del Ministerio de Cultura
-  
-- Para temas específicos de patrimonio y museos (temas 12-16):
-  * Legislación clave:
-    - Ley 16/1985, de 25 de junio, del Patrimonio Histórico Español (LPHE)
-    - Real Decreto 111/1986, de desarrollo parcial de la LPHE
-    - Reglamento de Museos de Titularidad Estatal (RD 620/1987)
-    - Real Decreto 1305/2009, Sistema Español de Museos
-  * Normativa de tráfico de bienes culturales:
-    - Convención UNESCO 1970 (tráfico ilícito)
-    - Convenio UNIDROIT 1995
-    - Reglamento (CE) 116/2009 exportación bienes culturales
-    - Reglamento (UE) 2019/880 importación bienes culturales
-  * Mecenazgo y fomento:
-    - Ley 49/2002 régimen fiscal entidades sin fines lucrativos
-    - Garantía del Estado para exposiciones temporales
-  * Categorías de protección:
-    - Bienes de Interés Cultural (BIC)
-    - Bienes incluidos en el Inventario General
-    - Bienes del Patrimonio Documental y Bibliográfico
-  * Infracciones y sanciones: arts. 75-79 LPHE
-  * Protección penal: arts. 321-324 Código Penal
-"""
-        
-        # Contexto para Auxiliar Administrativo
-        elif nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
-            contexto_bloque = """
-CONTEXTO DEL TEMARIO (Auxiliar Administrativo - Nivel C2):
-- Las preguntas deben ser directas y claras
-- Nivel de dificultad medio (no excesivamente técnico)
-- Enfoque práctico en procedimientos y uso de herramientas
-"""
-            if nombre_bloque and "organización" in nombre_bloque.lower():
-                contexto_bloque += """
-CONTEXTO DEL BLOQUE (Organización pública):
-- Preguntas sobre Constitución, instituciones, procedimiento administrativo
-- Incluir artículos y plazos pero sin excesivo detalle
-- Enfocarse en lo más preguntado en exámenes anteriores
-"""
-            elif nombre_bloque and "ofimática" in nombre_bloque.lower():
-                contexto_bloque += """
-CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
-- Para temas de atención al ciudadano: protocolos, derechos, accesibilidad
-- Para temas de archivo y documentos: tipos, clasificación, conservación
-- Para temas de Microsoft 365 (Word, Excel, Access, Outlook):
-  * Funciones de menús y barras de herramientas
-  * Atajos de teclado comunes
-  * Formatos de archivo
-  * Operaciones básicas y frecuentes
-  * NO preguntar por funciones muy avanzadas o poco usadas
-- La versión de Windows es la 11 y la de Microsoft 365 es la de escritorio.
-- Para Internet: navegadores, protocolos básicos, seguridad elemental
-"""
-        
-        # Contexto para Técnico Auxiliar Informático
-        else:
-            if nombre_bloque:
-                if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():
-                    contexto_bloque = """
-CONTEXTO DEL BLOQUE (Organización del Estado / Administración):
-- Preguntas sobre derecho constitucional, administrativo y normativa española
-- Incluir preguntas sobre artículos específicos, plazos, composición de órganos
-- Usar terminología jurídica precisa
-- Preguntar por leyes concretas (Ley 39/2015, Ley 40/2015, EBEP, etc.)
-"""
-                elif "tecnología básica" in nombre_bloque.lower():
-                    contexto_bloque = """
-CONTEXTO DEL BLOQUE (Tecnología básica):
-- Preguntas sobre hardware, software, estructuras de datos y sistemas
-- Incluir preguntas sobre arquitecturas, componentes, formatos, estándares
-- Los datos técnicos (capacidades, velocidades) deben ser precisos y actuales
-- Preguntar por siglas y su significado (RAM, SSD, RAID, etc.)
-"""
-                elif "desarrollo de sistemas" in nombre_bloque.lower():
-                    contexto_bloque = """
-CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
-- Preguntas sobre programación, bases de datos, arquitecturas de software
-- Incluir preguntas sobre SQL, patrones de diseño, UML, Java EE/.NET, desarrollo web
-- El código y sintaxis en las opciones deben ser correctos
-- Preguntar por conceptos de POO, normalización, metodologías ágiles
-"""
-                elif "sistemas y comunicaciones" in nombre_bloque.lower():
-                    contexto_bloque = """
-CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
-- Preguntas sobre administración de sistemas, redes y seguridad
-- Incluir preguntas sobre TCP/IP, modelo OSI, protocolos, puertos, comandos
-- Los puertos estándar y configuraciones deben ser correctos
-- Preguntar por seguridad, cifrado, VPN, firewalls
-"""
-        
-        return contexto_bloque
     
     def _construir_ejemplos(self, ejemplos_reales: Optional[List[dict]]) -> str:
         """Construye la sección de ejemplos."""

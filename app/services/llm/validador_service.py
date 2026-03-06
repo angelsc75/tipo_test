@@ -4,6 +4,7 @@ import json
 from typing import List, Optional
 from anthropic import Anthropic
 from app.config import settings
+from app.services.llm.contextos import obtener_contexto
 
 
 class ValidadorService:
@@ -23,7 +24,7 @@ class ValidadorService:
         """Valida una pregunta usando Anthropic."""
         
         tipo_pregunta = self._detectar_tipo_pregunta(pregunta)
-        contexto_bloque = self._construir_contexto(nombre_temario, nombre_bloque)
+        contexto_bloque = obtener_contexto(nombre_temario, nombre_bloque, "validador")
         ejemplos_texto = self._construir_ejemplos(ejemplos_reales)
         prompt = self._construir_prompt(
             pregunta, titulo_tema, nombre_temario, nombre_bloque,
@@ -57,82 +58,6 @@ class ValidadorService:
         enunciado = pregunta.get("enunciado", "").lower()
         es_pregunta_incorrecta = "incorrecta" in enunciado or "no es" in enunciado or "no corresponde" in enunciado
         return "INCORRECTA" if es_pregunta_incorrecta else "CORRECTA"
-    
-    def _construir_contexto(self, nombre_temario: str, nombre_bloque: str) -> str:
-        """Construye el contexto según temario y bloque."""
-        contexto_bloque = ""
-        
-        # Contexto para Ayudantes de Museos
-        if nombre_temario and "museos" in nombre_temario.lower():
-            contexto_bloque = """
-CONTEXTO DEL TEMARIO (Cuerpo de Ayudantes de Museos - Nivel C1):
-- Las preguntas están contextualizadas en el ámbito de museos y patrimonio cultural
-- Nivel técnico similar a otras oposiciones C1
-"""
-            if nombre_bloque and "legislación" in nombre_bloque.lower():
-                contexto_bloque += """
-CONTEXTO DEL BLOQUE (Legislación):
-- Para temas generales: validar que el contenido sea correcto según la normativa vigente
-- Para temas de patrimonio y museos, verificar referencias a:
-  * Ley 16/1985 del Patrimonio Histórico Español
-  * Reglamento de Museos de Titularidad Estatal (RD 620/1987)
-  * Sistema Español de Museos (RD 1305/2009)
-  * Convención UNESCO 1970, Convenio UNIDROIT 1995
-  * Reglamentos europeos sobre tráfico de bienes culturales
-  * Categorías de protección: BIC, Inventario General
-  * Arts. 75-79 LPHE (infracciones y sanciones)
-  * Arts. 321-324 CP (protección penal del patrimonio)
-"""
-        
-        # Contexto para Auxiliar Administrativo
-        elif nombre_temario and "auxiliar administrativo" in nombre_temario.lower():
-            contexto_bloque = """
-CONTEXTO DEL TEMARIO (Auxiliar Administrativo - Nivel C2):
-- Las preguntas deben ser directas y de dificultad media
-- No exigir detalles excesivamente técnicos
-- Enfoque práctico
-"""
-            if nombre_bloque and "ofimática" in nombre_bloque.lower():
-                contexto_bloque += """
-CONTEXTO DEL BLOQUE (Actividad administrativa y ofimática):
-- Para Microsoft 365: validar funciones comunes, no las muy avanzadas
-- Para atención al ciudadano: protocolos y derechos básicos
-- Para archivos: clasificación y ordenación estándar
-- Si se pregunta sobre Windows será sobre la versión 11 y las preguntas de Microsoft 365 
-serán sobre la versión de escritorio.
-"""
-        
-        # Contexto para Técnico Auxiliar Informático
-        else:
-            if nombre_bloque:
-                if "organización" in nombre_bloque.lower() or "estado" in nombre_bloque.lower():
-                    contexto_bloque = """
-CONTEXTO DEL BLOQUE (Organización del Estado / Administración):
-- Las preguntas son sobre derecho constitucional, administrativo y normativa española
-- "Derechos fundamentales" = arts. 15-29 CE (Sección 1ª del Capítulo II)
-- "Derechos de los ciudadanos" = arts. 30-38 CE (Sección 2ª)
-- "Principios rectores" = arts. 39-52 CE (Capítulo III)
-"""
-                elif "tecnología básica" in nombre_bloque.lower():
-                    contexto_bloque = """
-CONTEXTO DEL BLOQUE (Tecnología básica):
-- Preguntas sobre hardware, software, estructuras de datos y sistemas
-- Los datos técnicos deben ser precisos
-"""
-                elif "desarrollo de sistemas" in nombre_bloque.lower():
-                    contexto_bloque = """
-CONTEXTO DEL BLOQUE (Desarrollo de sistemas):
-- Preguntas sobre programación, bases de datos, arquitecturas
-- El código y sintaxis deben ser correctos
-"""
-                elif "sistemas y comunicaciones" in nombre_bloque.lower():
-                    contexto_bloque = """
-CONTEXTO DEL BLOQUE (Sistemas y comunicaciones):
-- Preguntas sobre administración de sistemas, redes y seguridad
-- Puertos y configuraciones deben ser correctos
-"""
-        
-        return contexto_bloque
     
     def _construir_ejemplos(self, ejemplos_reales: Optional[List[dict]]) -> str:
         """Construye la sección de ejemplos."""
